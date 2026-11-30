@@ -1,11 +1,11 @@
 pkgname=pavilion
-pkgver=1.0.11
+pkgver=1.0.12
 pkgrel=1
 pkgdesc="Cross-distro GTK3 System Health and XFCE Theme Control Center"
 arch=("any")
 url="https://github.com/soybi/pavilion"
 license=("MIT")
-depends=("python" "python-gobject" "gtk3")
+depends=("python" "python-gobject" "gtk3" "xfconf")
 makedepends=("python-setuptools" "python-pip")
 optdepends=(
     "lm_sensors: CPU and hardware temperature readings"

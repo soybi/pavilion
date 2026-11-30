@@ -436,7 +436,7 @@ class HealthTab(Gtk.Box):
             ("key", r"^[A-Za-z0-9 .()/]+?:(?=\s)"),
             ("ok", r"(?:Online|PASSED|0 failed)"),
             ("err", r"(?:Offline|Unreachable|FAILED|[1-9]\d* failed)"),
-            ("warn", r"\[hidden-ip\]|Hidden \(enable Reveal IPs\)|Active|lm_sensors not available"),
+            ("warn", r"\[hidden-ip\]|Hidden \(enable Reveal IPs\)|(?<=:\s)Active\b|lm_sensors not available"),
             ("val", r"\(\d+(?:\.\d+)? ms\)|\(\d+(?:\.\d+)?% (?:CPU|RAM)\)"),
         ]
 

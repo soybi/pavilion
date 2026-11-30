@@ -18,6 +18,7 @@ class PavilionWindow(Gtk.Window):
         self.set_border_width(10)
         self.set_icon_name("io.github.soybi.pavilion")
         self._title_font_provider = None
+        self._last_title_css = b""
         self._apply_accent_css()
         self._sync_window_title_font()
         self.connect("style-updated", lambda *_: self._sync_window_title_font())
@@ -115,6 +116,9 @@ class PavilionWindow(Gtk.Window):
         }}
         """.encode("utf-8")
 
+        if css == self._last_title_css:
+            return
+        self._last_title_css = css
         screen = Gdk.Screen.get_default()
         if not screen:
             return
