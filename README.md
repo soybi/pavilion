@@ -51,13 +51,7 @@
 ### Quick Install (Arch, CachyOS, Debian, Ubuntu, Mint, Fedora)
 Run the universal installer script to automatically install dependencies and the latest release:
 ```bash
-curl -fsSL https://raw.://githubusercontent.com | bash
-```
-
-### Quick Install (Arch, CachyOS, Debian, Ubuntu, Mint, Fedora)
-Run the universal installer script to automatically install dependencies and the latest release:
-```bash
-curl -fsSL https://raw.githubu://sercontent.com | bash
+curl -fsSL https://github.com/soybi/pavilion/blob/main/install.sh | bash
 ```
 
 ### Arch Linux / CachyOS (`PKGBUILD`)
