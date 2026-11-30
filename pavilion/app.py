@@ -1,8 +1,9 @@
 import sys
+from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, GdkPixbuf
 from pavilion.backend import toggle_xfce_theme
 from pavilion.health_tab import HealthTab
 from pavilion.theme_tab import ThemeTab
@@ -42,11 +43,19 @@ class PavilionWindow(Gtk.Window):
         about.set_comments(
             "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
         )
-        about.set_website("https://github.com/soybi/pavilion")
+        about.set_website("https://github.com")
         about.set_website_label("GitHub Repository")
         about.set_authors(["Soybi"])
         about.set_license_type(Gtk.License.MIT_X11)
-        about.set_logo_icon_name("io.github.soybi.pavilion")
+
+        icon_theme = Gtk.IconTheme.get_default()
+        if icon_theme.has_icon("io.github.soybi.pavilion"):
+            about.set_logo_icon_name("io.github.soybi.pavilion")
+        else:
+            svg_path = Path(__file__).resolve().parent.parent / "data" / "io.github.soybi.pavilion.svg"
+            if svg_path.exists():
+                about.set_logo(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(svg_path), 64, 64, True))
+
         about.run()
         about.destroy()
 
