@@ -33,10 +33,10 @@ fi
 if command -v apt-get >/dev/null 2>&1; then
     echo "==> Detected Debian/Ubuntu/Mint (apt). Installing GTK3 & XFCE dependencies..."
     sudo apt-get update
-    sudo apt-get install -y python3 python3-pip python3-gi gir1.2-gtk-3.0 xfconf
+    sudo apt-get install -y python3 python3-pip python3-setuptools python3-wheel python3-gi gir1.2-gtk-3.0 xfconf
 elif command -v dnf >/dev/null 2>&1; then
     echo "==> Detected Fedora (dnf). Installing GTK3 & XFCE dependencies..."
-    sudo dnf install -y python3 python3-pip python3-gobject gtk3 xfconf
+    sudo dnf install -y python3 python3-pip python3-setuptools python3-wheel python3-gobject gtk3 xfconf
 else
     echo "Warning: Unknown package manager. Ensure python3, PyGObject, GTK3, and xfconf are installed."
 fi
@@ -45,7 +45,7 @@ echo "==> Downloading Pavilion..."
 curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
 cd "$TMP_DIR/pavilion-main"
 
-make install PREFIX="$HOME/.local"
+python3 -m pip install --user --no-deps --no-build-isolation --ignore-installed --break-system-packages .
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
 install -Dm644 data/io.github.soybi.pavilion.desktop "$HOME/.local/share/applications/io.github.soybi.pavilion.desktop"
 install -Dm644 data/io.github.soybi.pavilion.svg "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.soybi.pavilion.svg"
