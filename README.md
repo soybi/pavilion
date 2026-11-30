@@ -1,77 +1,29 @@
-<div align="center">
-<img src="data/io.github.soybi.pavilion.svg" alt="Pavilion Logo" width="96" height="96" />
-<h1>Pavilion</h1>
-<p>A lightweight GTK3 system health monitor and one-click XFCE theme switcher.</p>
+# Pavilion v1.0.1
+A lightweight GTK3 system health monitor and one-click XFCE theme switcher built for CachyOS and Arch Linux.
 
-![License](https://shields.io)
-![Platform](https://shields.io)
-![Desktop](https://shields.io)
-![Python](https://shields.io)
-</div>
-
----
-
-## Features
-
-### System Health Monitor (`Health` Tab)
-- **Non-Blocking Diagnostics:** Runs hardware and network checks in background threads (`GLib.idle_add`) so the GTK3 interface never freezes.
-- **CPU & Hardware Thermals:** Reads live temperature sensors via `lm_sensors` (`sensors`) and drive health/SMART status via `smartmontools`.
-- **Memory, Swap & Disk Usage:** Displays real-time RAM, Swap, and filesystem utilization across mounted drives.
-- **Network & Latency Checks:** Measures round-trip ping latency and network connectivity status.
-
-### XFCE Theme & Panel Manager (`XFCE Theme` Tab)
-- **One-Click Light / Dark Mode Switch:** Synchronizes GTK themes (`xsettings`), window manager borders (`xfwm4`), and `gsettings`/`dconf` color-scheme preferences in a single click.
-- **Power Manager Icon Sync:** Automatically restarts `xfce4-power-manager` on theme change so system tray battery/power icons update to match the active palette.
-- **Panel Toggle Launcher:** Adds a dedicated theme-toggle launcher button directly to `xfce4-panel` via `xfconf-query` and reloads the panel cleanly.
-
----
+## Key Features
+- **System Health Dashboard**: Live usage bars for RAM, Swap, and storage; thermal monitoring via `lm_sensors`; S.M.A.R.T. health checks; and privacy filtering (masks local IPs and share paths like `//[hidden-ip]/Share` unless toggled).
+- **XFCE Theme & Panel Manager**: One-click light/dark mode synchronization (`xsettings`, `xfwm4`, `dconf`), power manager icon restart, and a dedicated `pavilion --toggle-theme` panel launcher.
+- **Diagnostics**: 5-second auto-refresh toggle, raw diagnostics drawer, and plain-text report export.
 
 ## Screenshots
-
-| System Health Tab | XFCE Theme Switcher |
-| :---: | :---: |
-| ![Health Tab](docs/screenshots/health-tab.png) | ![Theme Tab](docs/screenshots/theme-tab.png) |
+Screenshots for the **Hybrid System Health Dashboard** and **XFCE Theme Switcher** are available in `docs/screenshots/`.
 
 ---
 
 ## Dependencies
-
-### Required Runtime Dependencies
-- `python` (3.10+)
-- `python-gobject` (PyGObject / GTK3 bindings)
-- `gtk3`
-- `xfconf` (`xfconf-query` for XFCE theme and panel configuration)
-
-### Optional Dependencies (Recommended)
-- `lm_sensors` — Enables CPU and motherboard thermal readings in the Health tab
-- `smartmontools` — Enables SSD/HDD SMART health checks
-- `xfce4-panel` — Required for adding the panel toggle button
+- **Required**: `python` (3.10+), `python-gobject`, `gtk3`, `xfconf`
+- **Optional**: `lm_sensors` (thermal readings), `smartmontools` (S.M.A.R.T. health checks), `xfce4-panel` (panel theme toggle button)
 
 ---
 
 ## Installation
-
-### Arch Linux / CachyOS (`PKGBUILD`)
-Build and install natively with `pacman`:
-```bash
-git clone https://github.com/soybi/pavilion
-cd pavilion/packaging/arch
-makepkg -si
-```
-
-### Other Linux Distributions (`Makefile`)
-Ensure `python3-gi`, `gir1.2-gtk-3.0`, and `xfconf` are installed via your distro's package manager, then install locally:
-```bash
-git clone https://github.com/soybi/pavilion
-cd pavilion
-make install PREFIX=~/.local
-```
+- **Arch/CachyOS (Pre-built)**: Download `pavilion-*.pkg.tar.zst` from [Releases](https://github.com) and run `sudo pacman -U pavilion-*.pkg.tar.zst`
+- **Arch/CachyOS (Source)**: Clone the repo, navigate to `packaging/arch`, and run `makepkg -si`
+- **Other Distros**: Install GTK3/Python bindings via your package manager, then run `make install PREFIX=~/.local` from the repo root
 
 ---
 
 ## Usage
-
-Launch **Pavilion** from your XFCE Whisker Menu or run it from a terminal:
-```bash
-pavilion
-```
+- Launch from XFCE Whisker Menu or run `pavilion` in a terminal
+- Toggle Light/Dark themes headlessly with `pavilion --toggle-theme`
