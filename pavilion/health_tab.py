@@ -267,33 +267,35 @@ class HealthTab(Gtk.Box):
         self._is_refreshing = False
         self._last_report = data["raw_report"]
 
+        pal = self._palette()
+
         def _pct_color(pct: float) -> str:
             if pct >= 0.90:
-                return "#e06c75"
+                return pal["red"]
             if pct >= 0.75:
-                return "#e5c07b"
-            return "#98c379"
+                return pal["amber"]
+            return pal["green"]
 
-        self.lbl_os.set_markup(f"<span foreground='#61afef'><b>{GLib.markup_escape_text(data['os'])}</b></span>")
-        self.lbl_kernel.set_markup(f"<span foreground='#61afef'>{GLib.markup_escape_text(data['kernel'])}</span>")
-        self.lbl_uptime.set_markup(f"<span foreground='#56b6c2'>{GLib.markup_escape_text(data['uptime'])}</span>")
-        self.lbl_load.set_markup(f"<span foreground='#56b6c2'>{GLib.markup_escape_text(data['load_avg'])}</span>")
+        self.lbl_os.set_markup(f"<span foreground='{pal['blue']}'><b>{GLib.markup_escape_text(data['os'])}</b></span>")
+        self.lbl_kernel.set_markup(f"<span foreground='{pal['blue']}'>{GLib.markup_escape_text(data['kernel'])}</span>")
+        self.lbl_uptime.set_markup(f"<span foreground='{pal['cyan']}'>{GLib.markup_escape_text(data['uptime'])}</span>")
+        self.lbl_load.set_markup(f"<span foreground='{pal['cyan']}'>{GLib.markup_escape_text(data['load_avg'])}</span>")
 
         failed = data["failed_units"]
         if failed:
-            units_str = f"<span foreground='#e06c75'><b>● {len(failed)} failed</b> ({GLib.markup_escape_text(', '.join(failed))})</span>"
+            units_str = f"<span foreground='{pal['red']}'><b>● {len(failed)} failed</b> ({GLib.markup_escape_text(', '.join(failed))})</span>"
         else:
-            units_str = f"<span foreground='#98c379'><b>● 0 failed units</b></span>"
+            units_str = f"<span foreground='{pal['green']}'><b>● 0 failed units</b></span>"
         self.lbl_units.set_markup(units_str)
 
         if data["ping"]:
-            inet_markup = f"<span foreground='#98c379'><b>● Online</b></span> (<span foreground='#56b6c2'>{GLib.markup_escape_text(data['ping'])}</span>)"
+            inet_markup = f"<span foreground='{pal['green']}'><b>● Online</b></span> (<span foreground='{pal['cyan']}'>{GLib.markup_escape_text(data['ping'])}</span>)"
         else:
-            inet_markup = f"<span foreground='#e06c75'><b>● Offline / Unreachable</b></span>"
+            inet_markup = f"<span foreground='{pal['red']}'><b>● Offline / Unreachable</b></span>"
         self.lbl_inet.set_markup(inet_markup)
 
         ip_val = GLib.markup_escape_text(data['local_ips'])
-        ip_color = "#e5c07b" if data['local_ips'].startswith("Hidden") else "#61afef"
+        ip_color = pal["amber"] if data['local_ips'].startswith("Hidden") else pal["blue"]
         self.lbl_ip.set_markup(f"<span foreground='{ip_color}'>{ip_val}</span>")
 
         temps = data["temps"]
@@ -302,14 +304,14 @@ class HealthTab(Gtk.Box):
             for lbl, val in temps:
                 esc_lbl = GLib.markup_escape_text(lbl)
                 if val >= 85.0:
-                    temp_parts.append(f"{esc_lbl}: <span foreground='#e06c75'><b>{val:.1f}°C</b></span>")
+                    temp_parts.append(f"{esc_lbl}: <span foreground='{pal['red']}'><b>{val:.1f}°C</b></span>")
                 elif val >= 75.0:
-                    temp_parts.append(f"{esc_lbl}: <span foreground='#e5c07b'><b>{val:.1f}°C</b></span>")
+                    temp_parts.append(f"{esc_lbl}: <span foreground='{pal['amber']}'><b>{val:.1f}°C</b></span>")
                 else:
-                    temp_parts.append(f"{esc_lbl}: <span foreground='#98c379'><b>{val:.1f}°C</b></span>")
+                    temp_parts.append(f"{esc_lbl}: <span foreground='{pal['green']}'><b>{val:.1f}°C</b></span>")
             self.lbl_temps.set_markup("  |  ".join(temp_parts))
         else:
-            self.lbl_temps.set_markup("<span foreground='#e5c07b'>No thermal sensors detected</span>")
+            self.lbl_temps.set_markup(f"<span foreground='{pal['amber']}'>No thermal sensors detected</span>")
 
         mem = data["mem"]
         self.ram_bar.set_fraction(mem["mem_pct"])
@@ -324,7 +326,7 @@ class HealthTab(Gtk.Box):
 
         for m in data["mounts"]:
             row, left, right, bar = _make_labeled_bar()
-            fs_disp = GLib.markup_escape_text(m['fs']).replace("[hidden-ip]", "<span foreground='#e5c07b'>[hidden-ip]</span>")
+            fs_disp = GLib.markup_escape_text(m['fs']).replace("[hidden-ip]", f"<span foreground='{pal['amber']}'><b>[hidden-ip]</b></span>")
             left.set_markup(f"<b>{GLib.markup_escape_text(m['mount'])}</b>  <span alpha='75%'>({fs_disp})</span>")
             right.set_markup(f"<span foreground='{_pct_color(m['pct'])}'><b>{GLib.markup_escape_text(m['used'])} / {GLib.markup_escape_text(m['size'])} ({GLib.markup_escape_text(m['pct_str'])})</b></span>")
             bar.set_fraction(m["pct"])
@@ -335,19 +337,19 @@ class HealthTab(Gtk.Box):
         smart_items = []
         for s in data["smart"]:
             esc_s = GLib.markup_escape_text(s)
-            esc_s = esc_s.replace("PASSED", "<span foreground='#98c379'><b>PASSED</b></span>")
-            esc_s = esc_s.replace("Active", "<span foreground='#e5c07b'><b>Active</b></span>")
-            esc_s = esc_s.replace("FAILED", "<span foreground='#e06c75'><b>FAILED</b></span>")
+            esc_s = esc_s.replace("PASSED", f"<span foreground='{pal['green']}'><b>PASSED</b></span>")
+            esc_s = esc_s.replace("Active", f"<span foreground='{pal['amber']}'><b>Active</b></span>")
+            esc_s = esc_s.replace("FAILED", f"<span foreground='{pal['red']}'><b>FAILED</b></span>")
             smart_items.append(esc_s)
         self.lbl_smart.set_markup("<b>Drives:</b>  " + "   |   ".join(smart_items))
 
         procs = data["procs"]
         cpu_lines = ["<b>Top CPU</b>"] + [
-            f"• {GLib.markup_escape_text(n)}: <span foreground='#61afef'><b>{GLib.markup_escape_text(c)}</b></span>"
+            f"• {GLib.markup_escape_text(n)}: <span foreground='{pal['blue']}'><b>{GLib.markup_escape_text(c)}</b></span>"
             for n, c, _ in procs["cpu"]
         ]
         mem_lines = ["<b>Top RAM</b>"] + [
-            f"• {GLib.markup_escape_text(n)}: <span foreground='#56b6c2'><b>{GLib.markup_escape_text(r)}</b></span>"
+            f"• {GLib.markup_escape_text(n)}: <span foreground='{pal['cyan']}'><b>{GLib.markup_escape_text(r)}</b></span>"
             for n, r, _ in procs["mem"]
         ]
         self.lbl_top_cpu.set_markup(chr(10).join(cpu_lines))
@@ -357,25 +359,66 @@ class HealthTab(Gtk.Box):
         self.spinner.stop()
         self.refresh_btn.set_sensitive(True)
 
+    def _is_dark_theme(self) -> bool:
+        ctx = self.get_style_context()
+        ok, bg = ctx.lookup_color("theme_bg_color")
+        if ok:
+            lum = 0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue
+            return lum < 0.5
+        settings = Gtk.Settings.get_default()
+        if settings and settings.get_property("gtk-application-prefer-dark-theme"):
+            return True
+        theme_name = (settings.get_property("gtk-theme-name") or "").lower() if settings else ""
+        return "dark" in theme_name
+
+    def _palette(self) -> dict:
+        if self._is_dark_theme():
+            return {
+                "blue": "#61afef",
+                "cyan": "#56b6c2",
+                "green": "#98c379",
+                "amber": "#e5c07b",
+                "red": "#e06c75",
+                "key": "#abb2bf",
+            }
+        return {
+            "blue": "#1d4ed8",
+            "cyan": "#0e7490",
+            "green": "#15803d",
+            "amber": "#b45309",
+            "red": "#dc2626",
+            "key": "#374151",
+        }
+
     def _init_report_tags(self):
-        self.textbuffer.create_tag("header", foreground="#61afef", weight=Pango.Weight.BOLD)
-        self.textbuffer.create_tag("key", foreground="#abb2bf", weight=Pango.Weight.BOLD)
-        self.textbuffer.create_tag("ok", foreground="#98c379", weight=Pango.Weight.BOLD)
-        self.textbuffer.create_tag("warn", foreground="#e5c07b", weight=Pango.Weight.BOLD)
-        self.textbuffer.create_tag("err", foreground="#e06c75", weight=Pango.Weight.BOLD)
-        self.textbuffer.create_tag("val", foreground="#56b6c2")
+        self._tag_header = self.textbuffer.create_tag("header", weight=Pango.Weight.BOLD)
+        self._tag_key = self.textbuffer.create_tag("key", weight=Pango.Weight.BOLD)
+        self._tag_ok = self.textbuffer.create_tag("ok", weight=Pango.Weight.BOLD)
+        self._tag_warn = self.textbuffer.create_tag("warn", weight=Pango.Weight.BOLD)
+        self._tag_err = self.textbuffer.create_tag("err", weight=Pango.Weight.BOLD)
+        self._tag_val = self.textbuffer.create_tag("val", weight=Pango.Weight.BOLD)
+
+    def _sync_report_tag_colors(self):
+        pal = self._palette()
+        self._tag_header.set_property("foreground", pal["blue"])
+        self._tag_key.set_property("foreground", pal["key"])
+        self._tag_ok.set_property("foreground", pal["green"])
+        self._tag_warn.set_property("foreground", pal["amber"])
+        self._tag_err.set_property("foreground", pal["red"])
+        self._tag_val.set_property("foreground", pal["cyan"])
 
     def _render_colored_report(self, report: str):
+        self._sync_report_tag_colors()
         buf = self.textbuffer
         buf.set_text(report)
 
         patterns = [
             ("header", r"^=== .+ ===$"),
             ("key", r"^[A-Za-z0-9 .()/]+?:(?=\s)"),
-            ("ok", r"(?:Online|PASSED|0 failed)"),
-            ("err", r"(?:Offline|Unreachable|FAILED|[1-9]\d* failed)"),
+            ("ok", r"(?:Online|PASSED|0 failed)"),
+            ("err", r"(?:Offline|Unreachable|FAILED|[1-9]\d* failed)"),
             ("warn", r"\[hidden-ip\]|Hidden \(enable Reveal IPs\)|Active|lm_sensors not available"),
-            ("val", r"\d+\.\d+ ms"),
+            ("val", r"\(\d+(?:\.\d+)? ms\)|\(\d+(?:\.\d+)?% (?:CPU|RAM)\)"),
         ]
 
         for tag_name, pat in patterns:
