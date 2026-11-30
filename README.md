@@ -72,3 +72,13 @@ Launch **Pavilion** from your XFCE Whisker Menu or run it from a terminal:
 ```bash
 pavilion
 ```
+---
+
+## Troubleshooting & FAQ
+
+- **CPU temperatures do not appear (`No thermal sensors detected`):**
+  Install `lm_sensors` and run `sudo sensors-detect --auto` (followed by `sudo modprobe coretemp` on Intel systems or a reboot) so kernel thermal modules are loaded.
+- **Drive S.M.A.R.T. health shows `Active` instead of `PASSED`:**
+  `smartctl -H` requires root privileges. Pavilion checks `sudo -n smartctl -H` without prompting for a password—if you want S.M.A.R.T. health results in the dashboard, allow passwordless `smartctl` for your user in `/etc/sudoers.d/smartctl`.
+- **Panel toggle button does not appear after clicking Add:**
+  Ensure `xfce4-panel` is running in your active XFCE session. Clicking the panel launcher runs `pavilion --toggle-theme` headlessly and sends a desktop notification via `libnotify` (`notify-send`).

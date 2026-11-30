@@ -10,7 +10,31 @@ progressbar trough, progressbar progress {
     min-height: 10px;
     border-radius: 5px;
 }
+progressbar.bar-ok progress {
+    background-color: #2ec27e;
+    background-image: none;
+}
+progressbar.bar-warn progress {
+    background-color: #e5a50a;
+    background-image: none;
+}
+progressbar.bar-crit progress {
+    background-color: #e01b24;
+    background-image: none;
+}
 """
+
+
+def _style_bar(bar: Gtk.ProgressBar, frac: float) -> None:
+    ctx = bar.get_style_context()
+    for cls in ("bar-ok", "bar-warn", "bar-crit"):
+        ctx.remove_class(cls)
+    if frac >= 0.85:
+        ctx.add_class("bar-crit")
+    elif frac >= 0.70:
+        ctx.add_class("bar-warn")
+    else:
+        ctx.add_class("bar-ok")
 
 
 def _apply_css():
@@ -277,8 +301,10 @@ class HealthTab(Gtk.Box):
 
         mem = data["mem"]
         self.ram_bar.set_fraction(mem["mem_pct"])
+        _style_bar(self.ram_bar, mem["mem_pct"])
         self.ram_right.set_text(mem["mem_text"])
         self.swap_bar.set_fraction(mem["swap_pct"])
+        _style_bar(self.swap_bar, mem["swap_pct"])
         self.swap_right.set_text(mem["swap_text"])
 
         for child in self.disk_list_box.get_children():
@@ -289,6 +315,7 @@ class HealthTab(Gtk.Box):
             left.set_markup(f"<b>{GLib.markup_escape_text(m['mount'])}</b>  <span alpha='70%'>({GLib.markup_escape_text(m['fs'])})</span>")
             right.set_text(f"{m['used']} / {m['size']} ({m['pct_str']})")
             bar.set_fraction(m["pct"])
+            _style_bar(bar, m["pct"])
             self.disk_list_box.pack_start(row, False, False, 0)
         self.disk_list_box.show_all()
 

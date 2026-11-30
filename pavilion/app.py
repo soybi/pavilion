@@ -4,6 +4,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, GdkPixbuf
+from pavilion import __version__
 from pavilion.backend import toggle_xfce_theme
 from pavilion.health_tab import HealthTab
 from pavilion.theme_tab import ThemeTab
@@ -39,7 +40,7 @@ class PavilionWindow(Gtk.Window):
     def on_about_clicked(self, _widget):
         about = Gtk.AboutDialog(transient_for=self, modal=True)
         about.set_program_name("Pavilion")
-        about.set_version("1.0.1")
+        about.set_version(__version__)
         about.set_comments(
             "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
         )
@@ -62,7 +63,7 @@ class PavilionWindow(Gtk.Window):
 
 def main() -> int:
     if "--toggle-theme" in sys.argv:
-        toggle_xfce_theme()
+        toggle_xfce_theme(notify=True)
         return 0
 
     # Lets the window match StartupWMClass=pavilion in the .desktop file.

@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -44,11 +45,79 @@ def icon_exists(name: str) -> bool:
     return any(os.path.isdir(p) for p in paths)
 
 
+CONFIG_PATH = os.path.expanduser("~/.config/pavilion/config.json")
+
+
+def load_config() -> dict:
+    try:
+        if os.path.isfile(CONFIG_PATH):
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+    except Exception:
+        pass
+    return {}
+
+
+def save_config(cfg: dict) -> None:
+    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+
+
+def list_installed_themes() -> tuple[list[str], list[str]]:
+    gtk_themes = set()
+    wm_themes = set()
+    bases = [
+        os.path.expanduser("~/.themes"),
+        os.path.expanduser("~/.local/share/themes"),
+        "/usr/share/themes",
+    ]
+    for base in bases:
+        if not os.path.isdir(base):
+            continue
+        for entry in os.listdir(base):
+            full = os.path.join(base, entry)
+            if not os.path.isdir(full):
+                continue
+            if os.path.isdir(os.path.join(full, "gtk-3.0")) or os.path.isdir(os.path.join(full, "gtk-2.0")):
+                gtk_themes.add(entry)
+            if os.path.isdir(os.path.join(full, "xfwm4")):
+                wm_themes.add(entry)
+    return sorted(gtk_themes, key=str.lower), sorted(wm_themes, key=str.lower)
+
+
+def list_installed_icons() -> list[str]:
+    icons = set()
+    bases = [
+        os.path.expanduser("~/.icons"),
+        os.path.expanduser("~/.local/share/icons"),
+        "/usr/share/icons",
+    ]
+    for base in bases:
+        if not os.path.isdir(base):
+            continue
+        for entry in os.listdir(base):
+            if entry in ("default", "hicolor", "locolor"):
+                continue
+            full = os.path.join(base, entry)
+            if os.path.isfile(os.path.join(full, "index.theme")):
+                icons.add(entry)
+    return sorted(icons, key=str.lower)
+
+
 def get_theme_info() -> dict:
     gtk_theme = xfconf_get("xsettings", "/Net/ThemeName")
     wm_theme = xfconf_get("xfwm4", "/general/theme")
     icon_theme = xfconf_get("xsettings", "/Net/IconThemeName")
-    is_dark = bool(re.search(r"-[Dd]ark", gtk_theme))
+    cfg = load_config()
+    if cfg.get("dark_gtk") and gtk_theme == cfg["dark_gtk"]:
+        is_dark = True
+    elif cfg.get("light_gtk") and gtk_theme == cfg["light_gtk"]:
+        is_dark = False
+    else:
+        is_dark = bool(re.search(r"-[Dd]ark", gtk_theme))
     return {
         "mode": "Dark Mode" if is_dark else "Light Mode",
         "is_dark": is_dark,
@@ -58,43 +127,52 @@ def get_theme_info() -> dict:
     }
 
 
-def toggle_xfce_theme() -> None:
+def toggle_xfce_theme(notify: bool = False) -> str:
     info = get_theme_info()
     cur_gtk, cur_wm, cur_icons = info["gtk"], info["wm"], info["icons"]
+    cfg = load_config()
 
     if info["is_dark"]:
+        new_mode = "Light Mode"
         color_scheme = "prefer-light"
-        target_gtk = re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_gtk))
+        target_gtk = cfg.get("light_gtk") or re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_gtk))
         if not theme_exists(target_gtk):
             stripped = re.sub(r"-[Dd]ark", "", cur_gtk)
             target_gtk = stripped if theme_exists(stripped) else "Adwaita"
 
-        target_wm = re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_wm))
+        target_wm = cfg.get("light_wm") or re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_wm))
         if not theme_exists(target_wm):
             stripped_wm = re.sub(r"-[Dd]ark", "", cur_wm)
             target_wm = stripped_wm if theme_exists(stripped_wm) else target_gtk
 
-        target_icons = re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_icons))
+        target_icons = cfg.get("light_icons") or re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_icons))
         if not icon_exists(target_icons):
             stripped_ic = re.sub(r"-[Dd]ark", "", cur_icons)
             target_icons = stripped_ic if icon_exists(stripped_ic) else "Papirus-Light"
     else:
+        new_mode = "Dark Mode"
         color_scheme = "prefer-dark"
-        if re.search(r"-[Ll]ight", cur_gtk):
+        if cfg.get("dark_gtk"):
+            target_gtk = cfg["dark_gtk"]
+        elif re.search(r"-[Ll]ight", cur_gtk):
             target_gtk = re.sub(r"-light", "-dark", re.sub(r"-Light", "-Dark", cur_gtk))
         else:
             target_gtk = f"{cur_gtk}-dark" if theme_exists(f"{cur_gtk}-dark") else f"{cur_gtk}-Dark"
         if not theme_exists(target_gtk):
             target_gtk = "Adwaita-dark"
 
-        if re.search(r"-[Ll]ight", cur_wm):
+        if cfg.get("dark_wm"):
+            target_wm = cfg["dark_wm"]
+        elif re.search(r"-[Ll]ight", cur_wm):
             target_wm = re.sub(r"-light", "-dark", re.sub(r"-Light", "-Dark", cur_wm))
         else:
             target_wm = f"{cur_wm}-dark" if theme_exists(f"{cur_wm}-dark") else f"{cur_wm}-Dark"
         if not theme_exists(target_wm):
             target_wm = target_gtk
 
-        if re.search(r"-[Ll]ight", cur_icons):
+        if cfg.get("dark_icons"):
+            target_icons = cfg["dark_icons"]
+        elif re.search(r"-[Ll]ight", cur_icons):
             target_icons = re.sub(r"-light", "-dark", re.sub(r"-Light", "-Dark", cur_icons))
         else:
             target_icons = f"{cur_icons}-dark" if icon_exists(f"{cur_icons}-dark") else f"{cur_icons}-Dark"
@@ -116,6 +194,16 @@ def toggle_xfce_theme() -> None:
         subprocess.run(["xfce4-power-manager", "--quit"], stderr=subprocess.DEVNULL, check=False)
         time.sleep(0.5)
         subprocess.Popen(["xfce4-power-manager"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    if notify and shutil.which("notify-send"):
+        icon_name = "weather-clear-night-symbolic" if new_mode == "Dark Mode" else "weather-clear-symbolic"
+        subprocess.run(
+            ["notify-send", "-a", "Pavilion", "-i", icon_name, f"Switched to {new_mode}", f"GTK: {target_gtk} | Icons: {target_icons}"],
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+
+    return new_mode
 
 
 def panel_toggle_exists() -> bool:
