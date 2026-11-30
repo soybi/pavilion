@@ -25,9 +25,9 @@
 
 ## Screenshots
 
-| System Health Tab | XFCE Theme Switcher |
-| :---: | :---: |
-| ![Health Tab](docs/screenshots/health-tab.png) | ![Theme Tab](docs/screenshots/theme-tab.png) |
+| System Health Dashboard | Raw Diagnostics Drawer | XFCE Theme Switcher |
+| :---: | :---: | :---: |
+| ![Health Tab](docs/screenshots/health-tab.png) | ![Raw Diagnostics](docs/screenshots/health-raw.png) | ![Theme Tab](docs/screenshots/theme-tab.png) |
 
 ---
 
