@@ -48,7 +48,24 @@ cd "$TMP_DIR/pavilion-main"
 python3 -m pip install --user --no-deps --no-build-isolation --ignore-installed --break-system-packages .
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
 install -Dm644 data/io.github.soybi.pavilion.desktop "$HOME/.local/share/applications/io.github.soybi.pavilion.desktop"
+sed -i "s|^Exec=pavilion|Exec=$HOME/.local/bin/pavilion|" "$HOME/.local/share/applications/io.github.soybi.pavilion.desktop"
 install -Dm644 data/io.github.soybi.pavilion.svg "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.soybi.pavilion.svg"
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 
-echo "==> Pavilion installed to ~/.local! Make sure ~/.local/bin is in your PATH, then run: pavilion"
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+    for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+        if [ -f "$rc" ] && ! grep -Fq "\$HOME/.local/bin" "$rc" && ! grep -Fq "$HOME/.local/bin" "$rc"; then
+            printf '
+export PATH="$HOME/.local/bin:$PATH"
+' >> "$rc"
+fi
+done
+if [ -f "$HOME/.config/fish/config.fish" ] && ! grep -Fq ".local/bin" "$HOME/.config/fish/config.fish"; then
+printf '
+fish_add_path "$HOME/.local/bin"
+' >> "$HOME/.config/fish/config.fish"
+fi
+echo "==> Pavilion installed! Added ~/.local/bin to your shell config. Run: ~/.local/bin/pavilion (or open a new terminal and run: pavilion)"
+else
+echo "==> Pavilion installed successfully! Launch it from your menu or run: pavilion"
+fi
