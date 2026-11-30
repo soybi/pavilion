@@ -593,7 +593,7 @@ def get_health_data(reveal_ip: bool = False) -> dict:
         "",
         "=== DRIVE S.M.A.R.T. & SERVICES ===",
         "S.M.A.R.T.:   " + "; ".join(smart),
-        "Failed Units: " + (", ".join(failed_units) if failed_units else "0 failed"),
+        "Failed Units: " + (", ".join((str(next(iter(u), "")) if isinstance(u, (list, tuple)) else str(u)) for u in failed_units) if failed_units else "0 failed"),
         "",
         "=== TOP PROCESSES ===",
         "Top CPU:      " + (", ".join(f"{n} ({c})" for n, c, _ in procs["cpu"]) or "N/A"),
