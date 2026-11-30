@@ -1,5 +1,5 @@
 pkgname=pavilion
-pkgver=1.0.7
+pkgver=1.0.8
 pkgrel=1
 pkgdesc="Cross-distro GTK3 System Health and XFCE Theme Control Center"
 arch=("any")
