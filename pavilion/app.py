@@ -44,7 +44,7 @@ class PavilionWindow(Gtk.Window):
         about.set_comments(
             "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
         )
-        about.set_website("https://github.com")
+        about.set_website("https://github.com/soybi/pavilion")
         about.set_website_label("GitHub Repository")
         about.set_authors(["Soybi"])
         about.set_license_type(Gtk.License.MIT_X11)
