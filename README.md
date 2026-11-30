@@ -3,10 +3,10 @@
 <h1>Pavilion</h1>
 <p>A lightweight GTK3 system health monitor and one-click XFCE theme switcher.</p>
 
-![License](https://shields.io)
-![Platform](https://shields.io)
-![Desktop](https://shields.io)
-![Python](https://shields.io)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Platform](https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-1793d1.svg)
+![Desktop](https://img.shields.io/badge/desktop-XFCE4-2284f2.svg)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)
 </div>
 
 ---
@@ -14,15 +14,12 @@
 ## Features
 
 ### System Health Monitor (`Health` Tab)
-- **Non-Blocking Diagnostics:** Runs hardware and network checks in background threads (`GLib.idle_add`) so the GTK3 interface never freezes.
-- **CPU & Hardware Thermals:** Reads live temperature sensors via `lm_sensors` (`sensors`) and drive health/SMART status via `smartmontools`.
-- **Memory, Swap & Disk Usage:** Displays real-time RAM, Swap, and filesystem utilization across mounted drives.
-- **Network & Latency Checks:** Measures round-trip ping latency and network connectivity status.
+- **Live Diagnostics & Privacy:** Features live RAM/Swap/mount progress bars, CPU thermals, S.M.A.R.T. drive checks, failed systemd units, and default local IP/share masking.
+- **Background Polling:** Includes a non-blocking 5-second auto-refresh toggle.
 
 ### XFCE Theme & Panel Manager (`XFCE Theme` Tab)
-- **One-Click Light / Dark Mode Switch:** Synchronizes GTK themes (`xsettings`), window manager borders (`xfwm4`), and `gsettings`/`dconf` color-scheme preferences in a single click.
-- **Power Manager Icon Sync:** Automatically restarts `xfce4-power-manager` on theme change so system tray battery/power icons update to match the active palette.
-- **Panel Toggle Launcher:** Adds a dedicated theme-toggle launcher button directly to `xfce4-panel` via `xfconf-query` and reloads the panel cleanly.
+- **One-Click Theme Sync:** Synchronizes GTK themes, window manager borders, color schemes, and power manager icons.
+- **Panel Launcher:** Easily adds or removes a theme toggle button on `xfce4-panel`.
 
 ---
 
