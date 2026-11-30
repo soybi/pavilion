@@ -39,7 +39,7 @@ class PavilionWindow(Gtk.Window):
     def on_about_clicked(self, _widget):
         about = Gtk.AboutDialog(transient_for=self, modal=True)
         about.set_program_name("Pavilion")
-        about.set_version("1.0.0")
+        about.set_version("1.0.1")
         about.set_comments(
             "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
         )

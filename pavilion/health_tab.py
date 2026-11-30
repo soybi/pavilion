@@ -2,26 +2,89 @@ import threading
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Pango
-from pavilion.backend import get_health_report
+from gi.repository import Gtk, GLib, Pango, Gdk
+from pavilion.backend import get_health_data
+
+_CSS = b"""
+progressbar trough, progressbar progress {
+    min-height: 10px;
+    border-radius: 5px;
+}
+"""
+
+
+def _apply_css():
+    provider = Gtk.CssProvider()
+    provider.load_from_data(_CSS)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(),
+        provider,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+    )
+
+
+def _make_card(title: str) -> tuple[Gtk.Frame, Gtk.Box]:
+    frame = Gtk.Frame()
+    frame.set_shadow_type(Gtk.ShadowType.ETCHED_IN)
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    outer.set_border_width(14)
+
+    hdr = Gtk.Label(xalign=0)
+    hdr.set_markup(f"<span size='large'><b>{GLib.markup_escape_text(title)}</b></span>")
+    outer.pack_start(hdr, False, False, 0)
+
+    sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+    outer.pack_start(sep, False, False, 2)
+
+    frame.add(outer)
+    return frame, outer
+
+
+def _make_labeled_bar() -> tuple[Gtk.Box, Gtk.Label, Gtk.Label, Gtk.ProgressBar]:
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    left_lbl = Gtk.Label(xalign=0)
+    left_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+    right_lbl = Gtk.Label(xalign=1)
+    top.pack_start(left_lbl, True, True, 0)
+    top.pack_end(right_lbl, False, False, 0)
+
+    bar = Gtk.ProgressBar()
+    bar.set_show_text(False)
+
+    box.pack_start(top, False, False, 0)
+    box.pack_start(bar, False, False, 0)
+    return box, left_lbl, right_lbl, bar
 
 
 class HealthTab(Gtk.Box):
     def __init__(self, parent_window: Gtk.Window):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.parent_window = parent_window
-        self.set_border_width(8)
+        self.set_border_width(10)
+        self._auto_timer_id = None
+        self._is_refreshing = False
+        self._last_report = ""
+        _apply_css()
 
-        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
 
-        self.refresh_btn = Gtk.Button(label="Refresh Report")
+        self.refresh_btn = Gtk.Button(label="Refresh")
         self.refresh_btn.set_image(Gtk.Image.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON))
         self.refresh_btn.connect("clicked", lambda _: self.refresh())
         toolbar.pack_start(self.refresh_btn, False, False, 0)
 
-        self.show_ip_check = Gtk.CheckButton(label="Reveal IPs (--ip)")
+        self.show_ip_check = Gtk.CheckButton(label="Reveal IPs")
         self.show_ip_check.connect("toggled", lambda _: self.refresh())
         toolbar.pack_start(self.show_ip_check, False, False, 0)
+
+        auto_lbl = Gtk.Label(label="Auto (5s):")
+        toolbar.pack_start(auto_lbl, False, False, 4)
+
+        self.auto_switch = Gtk.Switch()
+        self.auto_switch.set_valign(Gtk.Align.CENTER)
+        self.auto_switch.connect("notify::active", self.on_auto_toggled)
+        toolbar.pack_start(self.auto_switch, False, False, 0)
 
         self.spinner = Gtk.Spinner()
         toolbar.pack_start(self.spinner, False, False, 4)
@@ -34,37 +97,217 @@ class HealthTab(Gtk.Box):
         self.pack_start(toolbar, False, False, 0)
 
         scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scrolled.set_shadow_type(Gtk.ShadowType.IN)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
+        main_vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        main_vbox.set_border_width(4)
+
+        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        top_row.set_homogeneous(True)
+
+        sys_card, sys_box = _make_card("System & Services")
+        sys_grid = Gtk.Grid(column_spacing=24, row_spacing=8)
+        self.lbl_os = Gtk.Label(xalign=0)
+        self.lbl_kernel = Gtk.Label(xalign=0)
+        self.lbl_uptime = Gtk.Label(xalign=0)
+        self.lbl_load = Gtk.Label(xalign=0)
+        self.lbl_units = Gtk.Label(xalign=0)
+        sys_rows = [
+            ("OS:", self.lbl_os),
+            ("Kernel:", self.lbl_kernel),
+            ("Uptime:", self.lbl_uptime),
+            ("Load Avg:", self.lbl_load),
+            ("Systemd:", self.lbl_units),
+        ]
+        for idx, (k, val_w) in enumerate(sys_rows):
+            kl = Gtk.Label(xalign=0)
+            kl.set_markup(f"<b>{k}</b>")
+            val_w.set_ellipsize(Pango.EllipsizeMode.END)
+            sys_grid.attach(kl, 0, idx, 1, 1)
+            sys_grid.attach(val_w, 1, idx, 1, 1)
+        sys_box.pack_start(sys_grid, False, False, 0)
+        top_row.pack_start(sys_card, True, True, 0)
+
+        net_card, net_box = _make_card("Network & Thermals")
+        net_grid = Gtk.Grid(column_spacing=24, row_spacing=8)
+        self.lbl_inet = Gtk.Label(xalign=0)
+        self.lbl_ip = Gtk.Label(xalign=0)
+        self.lbl_temps = Gtk.Label(xalign=0)
+        self.lbl_temps.set_line_wrap(True)
+        net_rows = [
+            ("Internet:", self.lbl_inet),
+            ("Local IPs:", self.lbl_ip),
+            ("Thermals:", self.lbl_temps),
+        ]
+        for idx, (k, val_w) in enumerate(net_rows):
+            kl = Gtk.Label(xalign=0, yalign=0)
+            kl.set_markup(f"<b>{k}</b>")
+            net_grid.attach(kl, 0, idx, 1, 1)
+            net_grid.attach(val_w, 1, idx, 1, 1)
+        net_box.pack_start(net_grid, False, False, 0)
+        top_row.pack_start(net_card, True, True, 0)
+
+        main_vbox.pack_start(top_row, False, False, 0)
+
+        mem_card, mem_box = _make_card("Memory & Swap")
+        ram_row, self.ram_left, self.ram_right, self.ram_bar = _make_labeled_bar()
+        self.ram_left.set_markup("<b>RAM</b>")
+        swap_row, self.swap_left, self.swap_right, self.swap_bar = _make_labeled_bar()
+        self.swap_left.set_markup("<b>Swap</b>")
+        mem_box.pack_start(ram_row, False, False, 2)
+        mem_box.pack_start(swap_row, False, False, 2)
+        main_vbox.pack_start(mem_card, False, False, 0)
+
+        disk_card, disk_box = _make_card("Storage & Drives")
+        self.disk_list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        disk_box.pack_start(self.disk_list_box, False, False, 0)
+        self.lbl_smart = Gtk.Label(xalign=0)
+        self.lbl_smart.set_line_wrap(True)
+        disk_box.pack_start(self.lbl_smart, False, False, 4)
+        main_vbox.pack_start(disk_card, False, False, 0)
+
+        proc_card, proc_box = _make_card("Top Resource Processes")
+        proc_cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        proc_cols.set_homogeneous(True)
+        self.lbl_top_cpu = Gtk.Label(xalign=0)
+        self.lbl_top_mem = Gtk.Label(xalign=0)
+        proc_cols.pack_start(self.lbl_top_cpu, True, True, 0)
+        proc_cols.pack_start(self.lbl_top_mem, True, True, 0)
+        proc_box.pack_start(proc_cols, False, False, 0)
+        main_vbox.pack_start(proc_card, False, False, 0)
+
+        expander = Gtk.Expander(label="Raw Diagnostics Output")
+        expander.set_expanded(False)
+
+        raw_frame = Gtk.Frame()
+        raw_frame.set_shadow_type(Gtk.ShadowType.IN)
         self.textview = Gtk.TextView()
         self.textview.set_editable(False)
         self.textview.set_cursor_visible(False)
-        self.textview.set_left_margin(10)
-        self.textview.set_right_margin(10)
-        self.textview.set_top_margin(8)
-        self.textview.set_bottom_margin(8)
+        self.textview.set_left_margin(12)
+        self.textview.set_right_margin(12)
+        self.textview.set_top_margin(10)
+        self.textview.set_bottom_margin(10)
         self.textview.override_font(Pango.FontDescription("Monospace 10"))
         self.textbuffer = self.textview.get_buffer()
+        raw_frame.add(self.textview)
+        expander.add(raw_frame)
 
-        scrolled.add(self.textview)
+        main_vbox.pack_start(expander, False, False, 4)
+
+        scrolled.add(main_vbox)
         self.pack_start(scrolled, True, True, 0)
 
+        self.connect("destroy", self._on_destroy)
         self.refresh()
 
+    def _on_destroy(self, _widget):
+        if self._auto_timer_id is not None:
+            GLib.source_remove(self._auto_timer_id)
+            self._auto_timer_id = None
+
+    def on_auto_toggled(self, switch: Gtk.Switch, _pspec):
+        if switch.get_active():
+            if self._auto_timer_id is None:
+                self._auto_timer_id = GLib.timeout_add_seconds(5, self._on_auto_tick)
+        else:
+            if self._auto_timer_id is not None:
+                GLib.source_remove(self._auto_timer_id)
+                self._auto_timer_id = None
+
+    def _on_auto_tick(self) -> bool:
+        if not self.auto_switch.get_active():
+            self._auto_timer_id = None
+            return False
+        if self.get_mapped() and not self._is_refreshing:
+            self.refresh()
+        return True
+
     def refresh(self):
+        if self._is_refreshing:
+            return
+        self._is_refreshing = True
         self.refresh_btn.set_sensitive(False)
         self.spinner.start()
         reveal_ip = self.show_ip_check.get_active()
 
         def worker():
-            report = get_health_report(reveal_ip=reveal_ip)
-            GLib.idle_add(self._on_done, report)
+            data = get_health_data(reveal_ip=reveal_ip)
+            GLib.idle_add(self._on_done, data)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_done(self, report: str):
-        self.textbuffer.set_text(report)
+    def _on_done(self, data: dict):
+        self._is_refreshing = False
+        self._last_report = data["raw_report"]
+
+        self.lbl_os.set_text(data['os'])
+        self.lbl_kernel.set_text(data['kernel'])
+        self.lbl_uptime.set_text(data['uptime'])
+        self.lbl_load.set_text(data['load_avg'])
+
+        failed = data["failed_units"]
+        if failed:
+            units_str = f"<span foreground='#e06c75'><b>● {len(failed)} failed</b> ({GLib.markup_escape_text(', '.join(failed))})</span>"
+        else:
+            units_str = f"<span foreground='#98c379'><b>● 0 failed units</b></span>"
+        self.lbl_units.set_markup(units_str)
+
+        if data["ping"]:
+            inet_markup = f"<span foreground='#98c379'><b>● Online</b></span> ({GLib.markup_escape_text(data['ping'])})"
+        else:
+            inet_markup = f"<span foreground='#e06c75'><b>● Offline / Unreachable</b></span>"
+        self.lbl_inet.set_markup(inet_markup)
+        self.lbl_ip.set_text(data['local_ips'])
+
+        temps = data["temps"]
+        if temps:
+            temp_parts = []
+            for lbl, val in temps:
+                esc_lbl = GLib.markup_escape_text(lbl)
+                if val >= 85.0:
+                    temp_parts.append(f"{esc_lbl}: <span foreground='#e06c75'><b>{val:.1f}°C</b></span>")
+                elif val >= 75.0:
+                    temp_parts.append(f"{esc_lbl}: <span foreground='#e5c07b'><b>{val:.1f}°C</b></span>")
+                else:
+                    temp_parts.append(f"{esc_lbl}: {val:.1f}°C")
+            self.lbl_temps.set_markup("  |  ".join(temp_parts))
+        else:
+            self.lbl_temps.set_text("No thermal sensors detected")
+
+        mem = data["mem"]
+        self.ram_bar.set_fraction(mem["mem_pct"])
+        self.ram_right.set_text(mem["mem_text"])
+        self.swap_bar.set_fraction(mem["swap_pct"])
+        self.swap_right.set_text(mem["swap_text"])
+
+        for child in self.disk_list_box.get_children():
+            self.disk_list_box.remove(child)
+
+        for m in data["mounts"]:
+            row, left, right, bar = _make_labeled_bar()
+            left.set_markup(f"<b>{GLib.markup_escape_text(m['mount'])}</b>  <span alpha='70%'>({GLib.markup_escape_text(m['fs'])})</span>")
+            right.set_text(f"{m['used']} / {m['size']} ({m['pct_str']})")
+            bar.set_fraction(m["pct"])
+            self.disk_list_box.pack_start(row, False, False, 0)
+        self.disk_list_box.show_all()
+
+        smart_items = [GLib.markup_escape_text(s) for s in data["smart"]]
+        self.lbl_smart.set_markup("<b>Drives:</b>  " + "   |   ".join(smart_items))
+
+        procs = data["procs"]
+        cpu_lines = ["<b>Top CPU</b>"] + [
+            f"• {GLib.markup_escape_text(n)}: {GLib.markup_escape_text(c)}"
+            for n, c, _ in procs["cpu"]
+        ]
+        mem_lines = ["<b>Top RAM</b>"] + [
+            f"• {GLib.markup_escape_text(n)}: {GLib.markup_escape_text(r)}"
+            for n, r, _ in procs["mem"]
+        ]
+        self.lbl_top_cpu.set_markup(chr(10).join(cpu_lines))
+        self.lbl_top_mem.set_markup(chr(10).join(mem_lines))
+
+        self.textbuffer.set_text(self._last_report)
         self.spinner.stop()
         self.refresh_btn.set_sensitive(True)
 
@@ -79,8 +322,6 @@ class HealthTab(Gtk.Box):
         dialog.set_current_name("health-report.txt")
         if dialog.run() == Gtk.ResponseType.OK:
             filepath = dialog.get_filename()
-            start, end = self.textbuffer.get_bounds()
-            text = self.textbuffer.get_text(start, end, True)
             with open(filepath, "w", encoding="utf-8") as f:
-                f.write(text)
+                f.write(self._last_report)
         dialog.destroy()

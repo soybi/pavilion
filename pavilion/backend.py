@@ -258,53 +258,277 @@ def _ping_ms() -> str:
     return f"{m.group(1)} ms" if m else ""
 
 
-def get_health_report(reveal_ip: bool = False) -> str:
-    for candidate in ["~/.local/bin/linux-health.sh", "/usr/local/bin/linux-health.sh", "linux-health.sh"]:
-        path = os.path.expanduser(candidate) if candidate.startswith("~") else shutil.which(candidate)
-        if path and os.path.isfile(path) and os.access(path, os.X_OK):
-            env = os.environ.copy()
-            env["NO_COLOR"] = "1"
-            cmd = [path] + (["--ip"] if reveal_ip else [])
-            proc = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
-            return ANSI_ESCAPE.sub("", proc.stdout or proc.stderr)
+def _fmt_bytes(num_bytes: int) -> str:
+    val = float(num_bytes)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if val < 1024.0 or unit == "TiB":
+            return f"{val:.1f} {unit}" if unit != "B" else f"{int(val)} B"
+        val /= 1024.0
+    return f"{num_bytes} B"
 
-    lines = ["==========================================", "         PAVILION SYSTEM HEALTH", "==========================================", ""]
-    lines.append("=== SYSTEM & UPTIME ===")
+
+def _parse_meminfo() -> dict:
+    info = {}
     try:
-        with open("/etc/os-release") as f:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
             for line in f:
-                if line.startswith("PRETTY_NAME="):
-                    lines.append("OS:           " + line.split("=", 1)[1].strip().strip('"'))
-                    break
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    info[parts[0].rstrip(":")] = int(parts[1]) * 1024
     except OSError:
         pass
-    lines.append("Kernel:       " + os.uname().release)
-    uptime = subprocess.getoutput("uptime -p")
-    lines.append("Uptime:       " + (uptime or "N/A"))
-    lines.append("")
+    mem_total = info.get("MemTotal", 0)
+    mem_avail = info.get("MemAvailable", info.get("MemFree", 0))
+    mem_used = max(0, mem_total - mem_avail)
+    swap_total = info.get("SwapTotal", 0)
+    swap_free = info.get("SwapFree", 0)
+    swap_used = max(0, swap_total - swap_free)
+    return {
+        "mem_total": mem_total,
+        "mem_used": mem_used,
+        "mem_pct": (mem_used / mem_total) if mem_total else 0.0,
+        "mem_text": f"{_fmt_bytes(mem_used)} / {_fmt_bytes(mem_total)} ({int(round((mem_used / mem_total) * 100)) if mem_total else 0}%)",
+        "swap_total": swap_total,
+        "swap_used": swap_used,
+        "swap_pct": (swap_used / swap_total) if swap_total else 0.0,
+        "swap_text": (
+            f"{_fmt_bytes(swap_used)} / {_fmt_bytes(swap_total)} ({int(round((swap_used / swap_total) * 100))}%)"
+            if swap_total else "Disabled / 0 B"
+        ),
+    }
 
-    lines.append("=== CPU & TEMPERATURES ===")
+
+def _parse_temps() -> list:
+    readings = []
     if shutil.which("sensors"):
-        out = subprocess.getoutput("sensors 2>/dev/null | grep -E '^(Core [0-9]+|Package id [0-9]+|temp[0-9]+):'")
-        lines.append(out if out else "No sensor readings available.")
-    else:
-        lines.append("lm_sensors not installed.")
-    lines.append("")
+        raw = ANSI_ESCAPE.sub("", subprocess.getoutput("sensors"))
+        for line in raw.splitlines():
+            m = re.match(r"^([^:]+):\s*\+?([0-9]+(?:\.[0-9]+)?)°C", line.strip())
+            if m:
+                readings.append((m.group(1).strip(), float(m.group(2))))
+    if not readings and os.path.isdir("/sys/class/thermal"):
+        for zone in sorted(os.listdir("/sys/class/thermal")):
+            if not zone.startswith("thermal_zone"):
+                continue
+            zdir = os.path.join("/sys/class/thermal", zone)
+            try:
+                with open(os.path.join(zdir, "temp"), "r", encoding="utf-8") as f:
+                    raw_t = int(f.read().strip())
+                if raw_t > 0:
+                    ztype = zone
+                    tfile = os.path.join(zdir, "type")
+                    if os.path.isfile(tfile):
+                        with open(tfile, "r", encoding="utf-8") as f:
+                            ztype = f.read().strip() or zone
+                    readings.append((ztype, raw_t / 1000.0))
+            except (OSError, ValueError):
+                pass
+    return readings[:8]
 
-    lines.append("=== MEMORY & SWAP ===")
-    lines.append(subprocess.getoutput("free -h"))
-    lines.append("")
 
-    lines.append("=== STORAGE ===")
-    lines.append(subprocess.getoutput("df -h -x tmpfs -x devtmpfs -x squashfs"))
-    lines.append("")
+def _get_storage_mounts() -> list:
+    cmd = (
+        "df -hP "
+        "-x tmpfs -x devtmpfs -x squashfs -x efivarfs "
+        "-x fuse.gvfsd-fuse -x fuse-overlayfs -x overlay"
+    )
+    out = subprocess.getoutput(cmd)
+    mounts = []
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 6:
+            continue
+        fs, size, used, avail, pct_str = parts[0], parts[1], parts[2], parts[3], parts[4]
+        mountpoint = " ".join(parts[5:])
+        if fs in ("fuse-overlayfs", "overlay", "tmpfs", "devtmpfs") or mountpoint.startswith("/run/user/"):
+            continue
+        try:
+            pct = min(1.0, max(0.0, int(pct_str.rstrip("%")) / 100.0))
+        except ValueError:
+            pct = 0.0
+        mounts.append({
+            "fs": fs,
+            "size": size,
+            "used": used,
+            "avail": avail,
+            "pct_str": pct_str,
+            "pct": pct,
+            "mount": mountpoint,
+        })
+    return mounts
 
-    lines.append("=== NETWORK ===")
+
+def _get_smart_status() -> list:
+    devs = sorted({
+        m.group(1)
+        for name in os.listdir("/sys/block")
+        if (m := re.match(r"^(sd[a-z]+|nvme[0-9]+n[0-9]+)$", name))
+    })
+    if not devs:
+        return ["No physical drives detected"]
+    results = []
+    for dev in devs:
+        model_path = f"/sys/block/{dev}/device/model"
+        rot_path = f"/sys/block/{dev}/queue/rotational"
+        model = ""
+        if os.path.isfile(model_path):
+            try:
+                model = open(model_path, "r", encoding="utf-8", errors="ignore").read().strip()
+            except OSError:
+                pass
+        kind = ""
+        if os.path.isfile(rot_path):
+            try:
+                kind = "HDD" if open(rot_path).read().strip() == "1" else "SSD"
+            except OSError:
+                pass
+        label = f"/dev/{dev}"
+        if model or kind:
+            extra = " ".join(x for x in (model, f"({kind})" if kind else "") if x)
+            label = f"{label} [{extra}]"
+
+        if shutil.which("smartctl"):
+            res = subprocess.run(
+                ["sudo", "-n", "smartctl", "-H", f"/dev/{dev}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=False,
+            )
+            out = res.stdout or ""
+            if "PASSED" in out or "OK" in out:
+                results.append(f"{label}: S.M.A.R.T. PASSED")
+                continue
+            elif "FAILED" in out:
+                results.append(f"{label}: S.M.A.R.T. FAILED")
+                continue
+        results.append(f"{label}: Active")
+    return results
+
+
+def _get_failed_units() -> list:
+    if not shutil.which("systemctl"):
+        return []
+    out = subprocess.getoutput("systemctl --failed --no-legend --plain").strip()
+    if not out:
+        return []
+    units = []
+    for line in out.splitlines():
+        parts = line.split()
+        if parts:
+            units.append(parts)
+    return units
+
+
+def _get_top_processes() -> dict:
+    cpu_out = subprocess.getoutput("ps -eo comm,%cpu,%mem --sort=-%cpu").splitlines()[1:4]
+    mem_out = subprocess.getoutput("ps -eo comm,%cpu,%mem --sort=-%mem").splitlines()[1:4]
+    top_cpu = []
+    for line in cpu_out:
+        parts = line.rsplit(None, 2)
+        if len(parts) == 3:
+            top_cpu.append((parts[0].strip(), f"{parts[1]}% CPU", f"{parts[2]}% RAM"))
+    top_mem = []
+    for line in mem_out:
+        parts = line.rsplit(None, 2)
+        if len(parts) == 3:
+            top_mem.append((parts[0].strip(), f"{parts[2]}% RAM", f"{parts[1]}% CPU"))
+    return {"cpu": top_cpu, "mem": top_mem}
+
+
+def get_health_data(reveal_ip: bool = False) -> dict:
+    os_name = "Linux"
+    if os.path.isfile("/etc/os-release"):
+        with open("/etc/os-release", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    os_name = line.split("=", 1)[1].strip().strip('"')
+                    break
+
+    kernel = os.uname().release
+    uptime = subprocess.getoutput("uptime -p").strip() or "Unknown"
+    try:
+        l1, l5, l15 = os.getloadavg()
+        load_avg = f"{l1:.2f}, {l5:.2f}, {l15:.2f}"
+    except OSError:
+        load_avg = "Unknown"
+
     if reveal_ip:
-        ips = [tok.split("/")[0] for ln in subprocess.getoutput("ip -4 -o addr show scope global").splitlines() for tok in ln.split() if "/" in tok]
-        lines.append("Local IPs:    " + (" ".join(ips) if ips else "None"))
+        ips = [
+            tok.split("/")[0]
+            for ln in subprocess.getoutput("ip -4 -o addr show scope global").splitlines()
+            for tok in ln.split()
+            if "/" in tok
+        ]
+        local_ips = " ".join(ips) if ips else "None"
     else:
-        lines.append("IPs:          [Hidden - enable Reveal IPs]")
+        local_ips = "Hidden (enable Reveal IPs)"
+
     ping = _ping_ms()
-    lines.append("Internet:     " + (f"Online ({ping})" if ping else "Offline / Unreachable"))
-    return "\n".join(lines)
+    mem = _parse_meminfo()
+    temps = _parse_temps()
+    mounts = _get_storage_mounts()
+    smart = _get_smart_status()
+    failed_units = _get_failed_units()
+    procs = _get_top_processes()
+
+    report_lines = [
+        "=== SYSTEM & LOAD ===",
+        f"OS:           {os_name}",
+        f"Kernel:       {kernel}",
+        f"Uptime:       {uptime}",
+        f"Load Average: {load_avg}",
+        "",
+        "=== CPU & TEMPERATURES ===",
+    ]
+    if temps:
+        for lbl, val in temps:
+            report_lines.append(f"{lbl:<16} +{val:.1f}°C")
+    else:
+        report_lines.append("lm_sensors not available")
+
+    report_lines.extend([
+        "",
+        "=== MEMORY & SWAP ===",
+        f"RAM:          {mem['mem_text']}",
+        f"Swap:         {mem['swap_text']}",
+        "",
+        "=== STORAGE (FILTERED) ===",
+    ])
+    for m in mounts:
+        report_lines.append(f"{m['mount']:<18} {m['used']}/{m['size']} ({m['pct_str']}) [{m['fs']}]")
+
+    report_lines.extend([
+        "",
+        "=== DRIVE S.M.A.R.T. & SERVICES ===",
+        "S.M.A.R.T.:   " + "; ".join(smart),
+        "Failed Units: " + (", ".join(failed_units) if failed_units else "0 failed"),
+        "",
+        "=== TOP PROCESSES ===",
+        "Top CPU:      " + (", ".join(f"{n} ({c})" for n, c, _ in procs["cpu"]) or "N/A"),
+        "Top RAM:      " + (", ".join(f"{n} ({r})" for n, r, _ in procs["mem"]) or "N/A"),
+        "",
+        "=== NETWORK ===",
+        f"Local IPs:    {local_ips}",
+        "Internet:     " + (f"Online ({ping})" if ping else "Offline / Unreachable"),
+    ])
+
+    return {
+        "os": os_name,
+        "kernel": kernel,
+        "uptime": uptime,
+        "load_avg": load_avg,
+        "local_ips": local_ips,
+        "ping": ping,
+        "mem": mem,
+        "temps": temps,
+        "mounts": mounts,
+        "smart": smart,
+        "failed_units": failed_units,
+        "procs": procs,
+        "raw_report": chr(10).join(report_lines),
+    }
+
+
+def get_health_report(reveal_ip: bool = False) -> str:
+    return get_health_data(reveal_ip=reveal_ip)["raw_report"]
