@@ -504,7 +504,7 @@ def _get_failed_units() -> list:
     for line in out.splitlines():
         parts = line.split()
         if parts:
-            units.append(parts)
+            units.append(next(iter(parts)))
     return units
 
 
