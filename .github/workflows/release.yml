@@ -1,0 +1,34 @@
+name: Build & Release Arch Package
+
+on:
+push:
+tags:
+- "v*"
+
+permissions:
+contents: write
+
+jobs:
+build-arch:
+runs-on: ubuntu-latest
+container:
+image: archlinux:base-devel
+steps:
+- name: Checkout repository
+uses: actions/checkout@v4
+
+- name: Install build dependencies
+run: |
+pacman -Syu --noconfirm --needed python python-build python-installer python-wheel python-setuptools python-pip
+
+- name: Create builder user & build package
+run: |
+useradd -m builder
+chown -R builder:builder .
+su builder -c "cd packaging/arch && makepkg --noconfirm"
+
+- name: Create GitHub Release
+uses: softprops/action-gh-release@v2
+with:
+files: packaging/arch/pavilion-*.pkg.tar.zst
+generate_release_notes: true
