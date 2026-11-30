@@ -54,7 +54,7 @@
 ### Arch Linux / CachyOS (`PKGBUILD`)
 Build and install natively with `pacman`:
 ```bash
-git clone https://github.com
+git clone https://github.com/soybi/pavilion
 cd pavilion/packaging/arch
 makepkg -si
 ```
@@ -62,7 +62,7 @@ makepkg -si
 ### Other Linux Distributions (`Makefile`)
 Ensure `python3-gi`, `gir1.2-gtk-3.0`, and `xfconf` are installed via your distro's package manager, then install locally:
 ```bash
-git clone https://github.com
+git clone https://github.com/soybi/pavilion
 cd pavilion
 make install PREFIX=~/.local
 ```
