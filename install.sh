@@ -5,7 +5,7 @@ echo "==> Installing Pavilion..."
 
 if command -v pacman >/dev/null 2>&1; then
     echo "==> Detected Arch/CachyOS (pacman). Fetching latest release package..."
-    PKG_URL=$(python3 -c "import json, urllib.request; data = json.load(urllib.request.urlopen('https://api.://github.com')); print(next(a['browser_download_url'] for a in data['assets'] if a['name'].endswith('.pkg.tar.zst')))")
+    PKG_URL=$(python3 -c "import json, urllib.request; data = json.load(urllib.request.urlopen('https://api.github.com/repos/soybi/pavilion/releases/latest')); print(next(a['browser_download_url'] for a in data['assets'] if a['name'].endswith('.pkg.tar.zst')))")
     sudo pacman -U --needed "$PKG_URL"
     echo "==> Pavilion installed successfully! Launch it from your menu or run: pavilion"
     exit 0
