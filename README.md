@@ -25,11 +25,17 @@
 
 ## Screenshots
 
+### Dark Mode
+
 | System Health Dashboard | Raw Diagnostics Drawer | XFCE Theme Switcher |
 | :---: | :---: | :---: |
-| ![Health Tab](docs/screenshots/health-tab.png) | ![Raw Diagnostics](docs/screenshots/health-raw.png) | ![Theme Tab](docs/screenshots/theme-tab.png) |
+| ![Health Tab Dark](https://github.com) | ![Raw Diagnostics Dark](https://github.com) | ![Theme Tab Dark](https://github.com) |
 
----
+### Light Mode
+
+| System Health Dashboard | Raw Diagnostics Drawer | XFCE Theme Switcher |
+| :---: | :---: | :---: |
+| ![Health Tab Light](https://github.com) | ![Raw Diagnostics Light](https://github.com) | ![Theme Tab Light](https://github.com) |
 
 ## Dependencies
 
