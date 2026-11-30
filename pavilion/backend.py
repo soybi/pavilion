@@ -425,14 +425,17 @@ def _wake_network_automounts() -> None:
         if not line or line.startswith("#"):
             continue
         parts = line.split()
-        if len(parts) >= 3 and parts[2] in ("cifs", "smb3", "nfs", "nfs4"):
-            targets.append(parts[1])
+        if len(parts) >= 3:
+            fstype = parts.pop(2)
+            mountpoint = parts.pop(1)
+            if fstype in ("cifs", "smb3", "nfs", "nfs4"):
+                targets.append(mountpoint)
     if not targets:
         return
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
-        futs = [pool.submit(os.stat, mp) for mp in targets]
-        concurrent.futures.wait(futs, timeout=1.5)
+        futs = [pool.submit(os.listdir, mp) for mp in targets]
+        concurrent.futures.wait(futs, timeout=2.5)
 
 
 def _get_storage_mounts() -> list:
