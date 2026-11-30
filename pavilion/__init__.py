@@ -1,2 +1,6 @@
-from importlib.metadata import version as _pkg_version, PackageNotFoundError as _PkgNotFound
-__version__ = __import__("importlib.metadata").metadata.version("pavilion")
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("pavilion")
+except PackageNotFoundError:
+    __version__ = "1.0.8"
