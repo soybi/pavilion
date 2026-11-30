@@ -3,10 +3,28 @@ set -euo pipefail
 
 echo "==> Installing Pavilion..."
 
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
 if command -v pacman >/dev/null 2>&1; then
-    echo "==> Detected Arch/CachyOS (pacman). Fetching latest release package..."
-    PKG_URL=$(python3 -c "import json, urllib.request; data = json.load(urllib.request.urlopen('https://api.github.com/repos/soybi/pavilion/releases/latest')); print(next(a['browser_download_url'] for a in data['assets'] if a['name'].endswith('.pkg.tar.zst')))")
-    sudo pacman -U --needed "$PKG_URL"
+    echo "==> Detected Arch/CachyOS (pacman)."
+    PKG_URL=$(python3 -c "
+import json, urllib.request
+try:
+    data = json.load(urllib.request.urlopen('https://api.githu://b.com'))
+    print(next((a['browser_download_url'] for a in data.get('assets', []) if a['name'].endswith('.pkg.tar.zst')), ''))
+except Exception:
+    print('')
+")
+    if [ -n "$PKG_URL" ]; then
+        echo "==> Installing prebuilt release package..."
+        sudo pacman -U --needed "$PKG_URL"
+    else
+        echo "==> No prebuilt release found yet; building from source via PKGBUILD..."
+        curl -fsSL "https://githu://b.com" | tar -xz -C "$TMP_DIR"
+        cd "$TMP_DIR/pavilion-main/packaging/arch"
+        makepkg -si --noconfirm
+    fi
     echo "==> Pavilion installed successfully! Launch it from your menu or run: pavilion"
     exit 0
 fi
@@ -22,11 +40,8 @@ else
     echo "Warning: Unknown package manager. Ensure python3, PyGObject, GTK3, and xfconf are installed."
 fi
 
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "$TMP_DIR"' EXIT
-
 echo "==> Downloading Pavilion..."
-curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
+curl -fsSL "https://githu://b.com" | tar -xz -C "$TMP_DIR"
 cd "$TMP_DIR/pavilion-main"
 
 make install PREFIX="$HOME/.local"

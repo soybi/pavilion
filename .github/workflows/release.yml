@@ -1,4 +1,4 @@
-name: Build & Release Arch Package
+name: Build and Release Arch Package
 
 on:
   push:
@@ -10,33 +10,31 @@ permissions:
   contents: write
 
 jobs:
-  build-arch:
+  build-arch-package:
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
+      options: --user root
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build and package dependencies
+      - name: Update keyring and install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git python python-build python-installer python-wheel python-setuptools python-pip python-gobject gtk3
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm python python-build python-installer python-wheel python-setuptools python-gobject gtk3 xfconf
 
-      - name: Create builder user & build package
+      - name: Create builder user and build .pkg.tar.zst
         run: |
           useradd -m builder
           chown -R builder:builder .
-          su builder -c "cd packaging/arch && makepkg --noconfirm"
+          cd packaging/arch
+          su builder -c "makepkg -s --noconfirm"
 
-      - name: Upload built package artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: pavilion-arch-package
-          path: packaging/arch/pavilion-*.pkg.tar.zst
-
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload Arch package to GitHub Release
         uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, "refs/tags/v")
         with:
-          files: packaging/arch/pavilion-*.pkg.tar.zst
           generate_release_notes: true
+          files: packaging/arch/pavilion-*.pkg.tar.zst
