@@ -19,6 +19,14 @@ class PavilionWindow(Gtk.Window):
         header.set_show_close_button(True)
         header.props.title = "Pavilion"
         header.props.subtitle = "System Health & XFCE Theme"
+
+        about_btn = Gtk.Button.new_from_icon_name(
+            "help-about-symbolic", Gtk.IconSize.BUTTON
+        )
+        about_btn.set_tooltip_text("About Pavilion")
+        about_btn.connect("clicked", self.on_about_clicked)
+        header.pack_end(about_btn)
+
         self.set_titlebar(header)
 
         notebook = Gtk.Notebook()
@@ -26,6 +34,21 @@ class PavilionWindow(Gtk.Window):
 
         notebook.append_page(HealthTab(self), Gtk.Label(label="System Health"))
         notebook.append_page(ThemeTab(), Gtk.Label(label="XFCE Theme"))
+
+    def on_about_clicked(self, _widget):
+        about = Gtk.AboutDialog(transient_for=self, modal=True)
+        about.set_program_name("Pavilion")
+        about.set_version("1.0.0")
+        about.set_comments(
+            "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
+        )
+        about.set_website("https://github.com/soybi/pavilion")
+        about.set_website_label("GitHub Repository")
+        about.set_authors(["Soybi"])
+        about.set_license_type(Gtk.License.MIT_X11)
+        about.set_logo_icon_name("io.github.soybi.pavilion")
+        about.run()
+        about.destroy()
 
 
 def main() -> int:
