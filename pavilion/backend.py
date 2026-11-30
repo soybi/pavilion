@@ -181,6 +181,70 @@ def add_panel_toggle_button() -> str:
     return f"Added toggle button (plugin-{next_id}) to panel-{panel_id}."
 
 
+def remove_panel_toggle_button() -> str:
+    panel_dir = os.path.expanduser("~/.config/xfce4/panel")
+    if not os.path.isdir(panel_dir):
+        return "No panel toggle button found."
+
+    target_ids = []
+    for entry in os.listdir(panel_dir):
+        m = re.match(r"^launcher-(\\d+)$", entry)
+        if not m:
+            continue
+        ldir = os.path.join(panel_dir, entry)
+        if not os.path.isdir(ldir):
+            continue
+        for fname in os.listdir(ldir):
+            if fname.endswith(".desktop"):
+                try:
+                    with open(os.path.join(ldir, fname), "r", encoding="utf-8", errors="ignore") as f:
+                        content = f.read()
+                    if "pavilion --toggle-theme" in content or "toggle-xfce-theme.sh" in content:
+                        target_ids.append(m.group(1))
+                        break
+                except OSError:
+                    pass
+
+    if not target_ids:
+        return "No panel toggle button found."
+
+    panels_out = subprocess.check_output(
+        ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"],
+        stderr=subprocess.DEVNULL, text=True
+    )
+    panel_ids = sorted(int(line) for line in panels_out.splitlines() if line.strip().isdigit())
+
+    for pid in panel_ids:
+        prop = f"/panels/panel-{pid}/plugin-ids"
+        try:
+            cur_out = subprocess.check_output(
+                ["xfconf-query", "-c", "xfce4-panel", "-p", prop],
+                stderr=subprocess.DEVNULL, text=True
+            )
+        except subprocess.CalledProcessError:
+            continue
+        cur_ids = [line.strip() for line in cur_out.splitlines() if line.strip().isdigit()]
+        new_ids = [cid for cid in cur_ids if cid not in target_ids]
+        if len(new_ids) != len(cur_ids):
+            subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", prop, "-r", "-R"], check=False)
+            if new_ids:
+                cmd = ["xfconf-query", "-c", "xfce4-panel", "-p", prop, "-n", "-a"]
+                for cid in new_ids:
+                    cmd.extend(["-t", "int", "-s", cid])
+                subprocess.run(cmd, check=True)
+
+    for tid in target_ids:
+        subprocess.run(
+            ["xfconf-query", "-c", "xfce4-panel", "-p", f"/plugins/plugin-{tid}", "-r", "-R"],
+            stderr=subprocess.DEVNULL, check=False
+        )
+        shutil.rmtree(os.path.join(panel_dir, f"launcher-{tid}"), ignore_errors=True)
+
+    subprocess.run(["xfce4-panel", "-r"], check=False)
+    removed = ", ".join(f"plugin-{tid}" for tid in target_ids)
+    return f"Removed toggle button ({removed}) from panel."
+
+
 def _ping_ms() -> str:
     if not shutil.which("ping"):
         return ""

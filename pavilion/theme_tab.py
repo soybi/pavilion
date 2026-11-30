@@ -8,6 +8,7 @@ from pavilion.backend import (
     toggle_xfce_theme,
     panel_toggle_exists,
     add_panel_toggle_button,
+    remove_panel_toggle_button,
 )
 
 
@@ -45,7 +46,7 @@ class ThemeTab(Gtk.Box):
 
         self.panel_btn = Gtk.Button(label="Add Panel Toggle Button")
         self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
-        self.panel_btn.connect("clicked", self.on_add_panel)
+        self.panel_btn.connect("clicked", self.on_panel_btn_clicked)
         btn_row.pack_start(self.panel_btn, False, False, 0)
 
         self.pack_start(btn_row, False, False, 8)
@@ -65,11 +66,12 @@ class ThemeTab(Gtk.Box):
 
     def update_panel_btn(self):
         if panel_toggle_exists():
-            self.panel_btn.set_label("Panel Toggle Button Added")
-            self.panel_btn.set_sensitive(False)
+            self.panel_btn.set_label("Remove Panel Toggle Button")
+            self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON))
         else:
             self.panel_btn.set_label("Add Panel Toggle Button")
-            self.panel_btn.set_sensitive(True)
+            self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
+        self.panel_btn.set_sensitive(True)
 
     def on_toggle_theme(self, _widget):
         self.status_lbl.set_text("Switching theme and syncing power manager icon...")
@@ -84,15 +86,17 @@ class ThemeTab(Gtk.Box):
         self.refresh_labels()
         self.status_lbl.set_text("Theme updated.")
 
-    def on_add_panel(self, _widget):
+    def on_panel_btn_clicked(self, _widget):
+        removing = panel_toggle_exists()
         self.panel_btn.set_sensitive(False)
-        self.status_lbl.set_text("Adding panel launcher...")
+        self.status_lbl.set_text("Removing panel launcher..." if removing else "Adding panel launcher...")
 
         def worker():
             try:
-                msg = add_panel_toggle_button()
+                msg = remove_panel_toggle_button() if removing else add_panel_toggle_button()
             except Exception as exc:
-                msg = f"Failed to add panel button: {exc}"
+                action = "remove" if removing else "add"
+                msg = f"Failed to {action} panel button: {exc}"
             GLib.idle_add(self._after_panel, msg)
 
         threading.Thread(target=worker, daemon=True).start()
