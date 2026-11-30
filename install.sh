@@ -18,7 +18,8 @@ except Exception:
 ")
     if [ -n "$PKG_URL" ]; then
         echo "==> Installing prebuilt release package..."
-        sudo pacman -U --needed "$PKG_URL"
+        curl -fsSL "$PKG_URL" -o "$TMP_DIR/pavilion.pkg.tar.zst"
+        sudo pacman -U --needed "$TMP_DIR/pavilion.pkg.tar.zst"
     else
         echo "==> No prebuilt release found yet; building from source via PKGBUILD..."
         curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
