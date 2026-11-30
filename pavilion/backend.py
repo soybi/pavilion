@@ -414,7 +414,28 @@ def _parse_temps() -> list:
     return readings[:8]
 
 
+def _wake_network_automounts() -> None:
+    fstab = Path("/etc/fstab")
+    if not fstab.exists():
+        return
+    targets = []
+    for raw in fstab.read_text(errors="ignore").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) >= 3 and parts[2] in ("cifs", "smb3", "nfs", "nfs4"):
+            targets.append(parts[1])
+    if not targets:
+        return
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+        futs = [pool.submit(os.stat, mp) for mp in targets]
+        concurrent.futures.wait(futs, timeout=1.5)
+
+
 def _get_storage_mounts() -> list:
+    _wake_network_automounts()
     cmd = (
         "df -hP "
         "-x tmpfs -x devtmpfs -x squashfs -x efivarfs "
