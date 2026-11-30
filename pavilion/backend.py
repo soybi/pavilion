@@ -468,6 +468,9 @@ def get_health_data(reveal_ip: bool = False) -> dict:
     mem = _parse_meminfo()
     temps = _parse_temps()
     mounts = _get_storage_mounts()
+    if not reveal_ip:
+        for m in mounts:
+            m["fs"] = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "[hidden-ip]", m["fs"])
     smart = _get_smart_status()
     failed_units = _get_failed_units()
     procs = _get_top_processes()
