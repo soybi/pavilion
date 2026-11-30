@@ -28,6 +28,7 @@ jobs:
       - name: Create builder user and build .pkg.tar.zst
         run: |
           useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
           chown -R builder:builder .
           cd packaging/arch
           su builder -c "makepkg -s --noconfirm"
