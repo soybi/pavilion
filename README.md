@@ -72,6 +72,11 @@ make install PREFIX=~/.local
 
 ---
 
+### Uninstall
+
+- **Arch Linux / CachyOS:** `sudo pacman -Rns pavilion`
+- **Other Linux Distributions:** Run `make uninstall PREFIX=~/.local` from the cloned repository directory.
+
 ## Usage
 
 Launch **Pavilion** from your XFCE Whisker Menu or run it from a terminal:
