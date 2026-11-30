@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "==> Installing Pavilion..."
+
+if command -v pacman >/dev/null 2>&1; then
+    echo "==> Detected Arch/CachyOS (pacman). Fetching latest release package..."
+    PKG_URL=$(python3 -c "import json, urllib.request; data = json.load(urllib.request.urlopen('https://api.://github.com')); print(next(a['browser_download_url'] for a in data['assets'] if a['name'].endswith('.pkg.tar.zst')))")
+    sudo pacman -U --needed "$PKG_URL"
+    echo "==> Pavilion installed successfully! Launch it from your menu or run: pavilion"
+    exit 0
+fi
+
+if command -v apt-get >/dev/null 2>&1; then
+    echo "==> Detected Debian/Ubuntu/Mint (apt). Installing GTK3 & XFCE dependencies..."
+    sudo apt-get update
+    sudo apt-get install -y python3 python3-pip python3-gi gir1.2-gtk-3.0 xfconf
+elif command -v dnf >/dev/null 2>&1; then
+    echo "==> Detected Fedora (dnf). Installing GTK3 & XFCE dependencies..."
+    sudo dnf install -y python3 python3-pip python3-gobject gtk3 xfconf
+else
+    echo "Warning: Unknown package manager. Ensure python3, PyGObject, GTK3, and xfconf are installed."
+fi
+
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+echo "==> Downloading Pavilion..."
+curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
+cd "$TMP_DIR/pavilion-main"
+
+make install PREFIX="$HOME/.local"
+mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
+install -Dm644 data/io.github.soybi.pavilion.desktop "$HOME/.local/share/applications/io.github.soybi.pavilion.desktop"
+install -Dm644 data/io.github.soybi.pavilion.svg "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.soybi.pavilion.svg"
+update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+
+echo "==> Pavilion installed to ~/.local! Make sure ~/.local/bin is in your PATH, then run: pavilion"
