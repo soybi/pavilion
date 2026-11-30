@@ -1,3 +1,4 @@
+import re
 import threading
 import gi
 
@@ -214,6 +215,7 @@ class HealthTab(Gtk.Box):
         self.textview.set_bottom_margin(10)
         self.textview.override_font(Pango.FontDescription("Monospace 10"))
         self.textbuffer = self.textview.get_buffer()
+        self._init_report_tags()
         raw_frame.add(self.textview)
         expander.add(raw_frame)
 
@@ -265,10 +267,17 @@ class HealthTab(Gtk.Box):
         self._is_refreshing = False
         self._last_report = data["raw_report"]
 
-        self.lbl_os.set_text(data['os'])
-        self.lbl_kernel.set_text(data['kernel'])
-        self.lbl_uptime.set_text(data['uptime'])
-        self.lbl_load.set_text(data['load_avg'])
+        def _pct_color(pct: float) -> str:
+            if pct >= 0.90:
+                return "#e06c75"
+            if pct >= 0.75:
+                return "#e5c07b"
+            return "#98c379"
+
+        self.lbl_os.set_markup(f"<span foreground='#61afef'><b>{GLib.markup_escape_text(data['os'])}</b></span>")
+        self.lbl_kernel.set_markup(f"<span foreground='#61afef'>{GLib.markup_escape_text(data['kernel'])}</span>")
+        self.lbl_uptime.set_markup(f"<span foreground='#56b6c2'>{GLib.markup_escape_text(data['uptime'])}</span>")
+        self.lbl_load.set_markup(f"<span foreground='#56b6c2'>{GLib.markup_escape_text(data['load_avg'])}</span>")
 
         failed = data["failed_units"]
         if failed:
@@ -278,11 +287,14 @@ class HealthTab(Gtk.Box):
         self.lbl_units.set_markup(units_str)
 
         if data["ping"]:
-            inet_markup = f"<span foreground='#98c379'><b>● Online</b></span> ({GLib.markup_escape_text(data['ping'])})"
+            inet_markup = f"<span foreground='#98c379'><b>● Online</b></span> (<span foreground='#56b6c2'>{GLib.markup_escape_text(data['ping'])}</span>)"
         else:
             inet_markup = f"<span foreground='#e06c75'><b>● Offline / Unreachable</b></span>"
         self.lbl_inet.set_markup(inet_markup)
-        self.lbl_ip.set_text(data['local_ips'])
+
+        ip_val = GLib.markup_escape_text(data['local_ips'])
+        ip_color = "#e5c07b" if data['local_ips'].startswith("Hidden") else "#61afef"
+        self.lbl_ip.set_markup(f"<span foreground='{ip_color}'>{ip_val}</span>")
 
         temps = data["temps"]
         if temps:
@@ -294,49 +306,91 @@ class HealthTab(Gtk.Box):
                 elif val >= 75.0:
                     temp_parts.append(f"{esc_lbl}: <span foreground='#e5c07b'><b>{val:.1f}°C</b></span>")
                 else:
-                    temp_parts.append(f"{esc_lbl}: {val:.1f}°C")
+                    temp_parts.append(f"{esc_lbl}: <span foreground='#98c379'><b>{val:.1f}°C</b></span>")
             self.lbl_temps.set_markup("  |  ".join(temp_parts))
         else:
-            self.lbl_temps.set_text("No thermal sensors detected")
+            self.lbl_temps.set_markup("<span foreground='#e5c07b'>No thermal sensors detected</span>")
 
         mem = data["mem"]
         self.ram_bar.set_fraction(mem["mem_pct"])
         _style_bar(self.ram_bar, mem["mem_pct"])
-        self.ram_right.set_text(mem["mem_text"])
+        self.ram_right.set_markup(f"<span foreground='{_pct_color(mem['mem_pct'])}'><b>{GLib.markup_escape_text(mem['mem_text'])}</b></span>")
         self.swap_bar.set_fraction(mem["swap_pct"])
         _style_bar(self.swap_bar, mem["swap_pct"])
-        self.swap_right.set_text(mem["swap_text"])
+        self.swap_right.set_markup(f"<span foreground='{_pct_color(mem['swap_pct'])}'><b>{GLib.markup_escape_text(mem['swap_text'])}</b></span>")
 
         for child in self.disk_list_box.get_children():
             self.disk_list_box.remove(child)
 
         for m in data["mounts"]:
             row, left, right, bar = _make_labeled_bar()
-            left.set_markup(f"<b>{GLib.markup_escape_text(m['mount'])}</b>  <span alpha='70%'>({GLib.markup_escape_text(m['fs'])})</span>")
-            right.set_text(f"{m['used']} / {m['size']} ({m['pct_str']})")
+            fs_disp = GLib.markup_escape_text(m['fs']).replace("[hidden-ip]", "<span foreground='#e5c07b'>[hidden-ip]</span>")
+            left.set_markup(f"<b>{GLib.markup_escape_text(m['mount'])}</b>  <span alpha='75%'>({fs_disp})</span>")
+            right.set_markup(f"<span foreground='{_pct_color(m['pct'])}'><b>{GLib.markup_escape_text(m['used'])} / {GLib.markup_escape_text(m['size'])} ({GLib.markup_escape_text(m['pct_str'])})</b></span>")
             bar.set_fraction(m["pct"])
             _style_bar(bar, m["pct"])
             self.disk_list_box.pack_start(row, False, False, 0)
         self.disk_list_box.show_all()
 
-        smart_items = [GLib.markup_escape_text(s) for s in data["smart"]]
+        smart_items = []
+        for s in data["smart"]:
+            esc_s = GLib.markup_escape_text(s)
+            esc_s = esc_s.replace("PASSED", "<span foreground='#98c379'><b>PASSED</b></span>")
+            esc_s = esc_s.replace("Active", "<span foreground='#e5c07b'><b>Active</b></span>")
+            esc_s = esc_s.replace("FAILED", "<span foreground='#e06c75'><b>FAILED</b></span>")
+            smart_items.append(esc_s)
         self.lbl_smart.set_markup("<b>Drives:</b>  " + "   |   ".join(smart_items))
 
         procs = data["procs"]
         cpu_lines = ["<b>Top CPU</b>"] + [
-            f"• {GLib.markup_escape_text(n)}: {GLib.markup_escape_text(c)}"
+            f"• {GLib.markup_escape_text(n)}: <span foreground='#61afef'><b>{GLib.markup_escape_text(c)}</b></span>"
             for n, c, _ in procs["cpu"]
         ]
         mem_lines = ["<b>Top RAM</b>"] + [
-            f"• {GLib.markup_escape_text(n)}: {GLib.markup_escape_text(r)}"
+            f"• {GLib.markup_escape_text(n)}: <span foreground='#56b6c2'><b>{GLib.markup_escape_text(r)}</b></span>"
             for n, r, _ in procs["mem"]
         ]
         self.lbl_top_cpu.set_markup(chr(10).join(cpu_lines))
         self.lbl_top_mem.set_markup(chr(10).join(mem_lines))
 
-        self.textbuffer.set_text(self._last_report)
+        self._render_colored_report(self._last_report)
         self.spinner.stop()
         self.refresh_btn.set_sensitive(True)
+
+    def _init_report_tags(self):
+        self.textbuffer.create_tag("header", foreground="#61afef", weight=Pango.Weight.BOLD)
+        self.textbuffer.create_tag("key", foreground="#abb2bf", weight=Pango.Weight.BOLD)
+        self.textbuffer.create_tag("ok", foreground="#98c379", weight=Pango.Weight.BOLD)
+        self.textbuffer.create_tag("warn", foreground="#e5c07b", weight=Pango.Weight.BOLD)
+        self.textbuffer.create_tag("err", foreground="#e06c75", weight=Pango.Weight.BOLD)
+        self.textbuffer.create_tag("val", foreground="#56b6c2")
+
+    def _render_colored_report(self, report: str):
+        buf = self.textbuffer
+        buf.set_text(report)
+
+        patterns = [
+            ("header", r"^=== .+ ===$"),
+            ("key", r"^[A-Za-z0-9 .()/]+?:(?=\s)"),
+            ("ok", r"(?:Online|PASSED|0 failed)"),
+            ("err", r"(?:Offline|Unreachable|FAILED|[1-9]\d* failed)"),
+            ("warn", r"\[hidden-ip\]|Hidden \(enable Reveal IPs\)|Active|lm_sensors not available"),
+            ("val", r"\d+\.\d+ ms"),
+        ]
+
+        for tag_name, pat in patterns:
+            for m in re.finditer(pat, report, flags=re.MULTILINE):
+                buf.apply_tag_by_name(tag_name, buf.get_iter_at_offset(m.start()), buf.get_iter_at_offset(m.end()))
+
+        for m in re.finditer(r"\+(\d+(?:\.\d+)?)°C", report):
+            val = float(m.group(1))
+            tag = "err" if val >= 85.0 else ("warn" if val >= 75.0 else "ok")
+            buf.apply_tag_by_name(tag, buf.get_iter_at_offset(m.start()), buf.get_iter_at_offset(m.end()))
+
+        for m in re.finditer(r"\((\d+)%\)", report):
+            pct = int(m.group(1))
+            tag = "err" if pct >= 90 else ("warn" if pct >= 75 else "ok")
+            buf.apply_tag_by_name(tag, buf.get_iter_at_offset(m.start()), buf.get_iter_at_offset(m.end()))
 
     def on_export(self, _widget):
         dialog = Gtk.FileChooserDialog(
