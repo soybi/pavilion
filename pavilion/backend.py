@@ -235,7 +235,8 @@ def get_health_report(reveal_ip: bool = False) -> str:
 
     lines.append("=== NETWORK ===")
     if reveal_ip:
-        lines.append("Local IPs:    " + subprocess.getoutput("hostname -I"))
+        ips = [tok.split("/")[0] for ln in subprocess.getoutput("ip -4 -o addr show scope global").splitlines() for tok in ln.split() if "/" in tok]
+        lines.append("Local IPs:    " + (" ".join(ips) if ips else "None"))
     else:
         lines.append("IPs:          [Hidden - enable Reveal IPs]")
     ping = _ping_ms()
