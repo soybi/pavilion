@@ -11,7 +11,7 @@ if command -v pacman >/dev/null 2>&1; then
     PKG_URL=$(python3 -c "
 import json, urllib.request
 try:
-    data = json.load(urllib.request.urlopen('https://api.githu://b.com'))
+    data = json.load(urllib.request.urlopen('https://api.github.com/repos/soybi/pavilion/releases/latest'))
     print(next((a['browser_download_url'] for a in data.get('assets', []) if a['name'].endswith('.pkg.tar.zst')), ''))
 except Exception:
     print('')
@@ -21,7 +21,7 @@ except Exception:
         sudo pacman -U --needed "$PKG_URL"
     else
         echo "==> No prebuilt release found yet; building from source via PKGBUILD..."
-        curl -fsSL "https://githu://b.com" | tar -xz -C "$TMP_DIR"
+        curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
         cd "$TMP_DIR/pavilion-main/packaging/arch"
         makepkg -si --noconfirm
     fi
@@ -41,7 +41,7 @@ else
 fi
 
 echo "==> Downloading Pavilion..."
-curl -fsSL "https://githu://b.com" | tar -xz -C "$TMP_DIR"
+curl -fsSL "https://github.com/soybi/pavilion/archive/refs/heads/main.tar.gz" | tar -xz -C "$TMP_DIR"
 cd "$TMP_DIR/pavilion-main"
 
 make install PREFIX="$HOME/.local"
