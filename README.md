@@ -99,3 +99,4 @@ pavilion
   `smartctl -H` requires root privileges. Pavilion checks `sudo -n smartctl -H` without prompting for a password—if you want S.M.A.R.T. health results in the dashboard, allow passwordless `smartctl` for your user in `/etc/sudoers.d/smartctl`.
 - **Panel toggle button does not appear after clicking Add:**
   Ensure `xfce4-panel` is running in your active XFCE session. Clicking the panel launcher runs `pavilion --toggle-theme` headlessly and sends a desktop notification via `libnotify` (`notify-send`).
+- **XFCE panel stays dark after switching to Light Mode:** Some distributions (such as Xubuntu) enable the panel's independent dark theme by default. Open **Settings → Panel → Appearance** and turn off **Dark mode** (or run `xfconf-query -c xfce4-panel -p /panels/dark-mode -s false`) so the panel follows your active GTK theme.
