@@ -1,14 +1,4 @@
-# Pavilion v1.0.1
-A lightweight GTK3 system health monitor and one-click XFCE theme switcher built for CachyOS and Arch Linux.
-
-## Key Features
-- **System Health Dashboard**: Live usage bars for RAM, Swap, and storage; thermal monitoring via `lm_sensors`; S.M.A.R.T. health checks; and privacy filtering (masks local IPs and share paths like `//[hidden-ip]/Share` unless toggled).
-- **XFCE Theme & Panel Manager**: One-click light/dark mode synchronization (`xsettings`, `xfwm4`, `dconf`), power manager icon restart, and a dedicated `pavilion --toggle-theme` panel launcher.
-- **Diagnostics**: 5-second auto-refresh toggle, raw diagnostics drawer, and plain-text report export.
-
-## Screenshots
-Screenshots for the **Hybrid System Health Dashboard** and **XFCE Theme Switcher** are available in `docs/screenshots/`.
-
+...
 ---
 
 ## Dependencies
