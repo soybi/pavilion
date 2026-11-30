@@ -216,6 +216,8 @@ class HealthTab(Gtk.Box):
         self.textview.override_font(Pango.FontDescription("Monospace 10"))
         self.textbuffer = self.textview.get_buffer()
         self._init_report_tags()
+        self._last_data = None
+        self.textview.connect("style-updated", self._on_theme_style_updated)
         raw_frame.add(self.textview)
         expander.add(raw_frame)
 
@@ -263,9 +265,17 @@ class HealthTab(Gtk.Box):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _on_theme_style_updated(self, *_args):
+        if getattr(self, "_last_data", None):
+            self._apply_health_data(self._last_data)
+
     def _on_done(self, data: dict):
         self._is_refreshing = False
+        self._last_data = data
         self._last_report = data["raw_report"]
+        self._apply_health_data(data)
+
+    def _apply_health_data(self, data: dict):
 
         pal = self._palette()
 
@@ -360,16 +370,19 @@ class HealthTab(Gtk.Box):
         self.refresh_btn.set_sensitive(True)
 
     def _is_dark_theme(self) -> bool:
-        ctx = self.get_style_context()
-        ok, bg = ctx.lookup_color("theme_bg_color")
-        if ok:
+        settings = Gtk.Settings.get_default()
+        if settings:
+            theme_name = (settings.get_property("gtk-theme-name") or "").lower()
+            if "dark" in theme_name or "noir" in theme_name or "night" in theme_name:
+                return True
+            if "light" in theme_name or theme_name in ("matcha-sea", "matcha-azul", "matcha-aliz", "adwaita", "elementary"):
+                return False
+        ctx = self.textview.get_style_context() if hasattr(self, "textview") else self.get_style_context()
+        bg = ctx.get_background_color(Gtk.StateFlags.NORMAL)
+        if bg.alpha > 0.1:
             lum = 0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue
             return lum < 0.5
-        settings = Gtk.Settings.get_default()
-        if settings and settings.get_property("gtk-application-prefer-dark-theme"):
-            return True
-        theme_name = (settings.get_property("gtk-theme-name") or "").lower() if settings else ""
-        return "dark" in theme_name
+        return False
 
     def _palette(self) -> dict:
         if self._is_dark_theme():
@@ -382,12 +395,12 @@ class HealthTab(Gtk.Box):
                 "key": "#abb2bf",
             }
         return {
-            "blue": "#1d4ed8",
-            "cyan": "#0e7490",
-            "green": "#15803d",
-            "amber": "#b45309",
-            "red": "#dc2626",
-            "key": "#374151",
+            "blue": "#1e40af",
+            "cyan": "#155e75",
+            "green": "#14532d",
+            "amber": "#92400e",
+            "red": "#991b1b",
+            "key": "#1f2937",
         }
 
     def _init_report_tags(self):
