@@ -136,14 +136,36 @@ class ThemeTab(Gtk.Box):
 
         inner.pack_start(btn_row, False, False, 4)
 
+        self._last_status = ("", "info")
         self.status_lbl = Gtk.Label(xalign=0)
         inner.pack_start(self.status_lbl, False, False, 0)
+        self.connect("style-updated", self._on_theme_style_updated)
 
         scrolled.add(inner)
         self.pack_start(scrolled, True, True, 0)
 
         self.refresh_labels()
         self.update_panel_btn()
+
+    def _on_theme_style_updated(self, *_args):
+        self.refresh_labels()
+        msg, kind = getattr(self, "_last_status", ("", "info"))
+        if msg:
+            self._set_status(msg, kind)
+
+    def _set_status(self, msg: str, kind: str = "info"):
+        self._last_status = (msg, kind)
+        if not msg:
+            self.status_lbl.set_text("")
+            return
+        is_dark = self._is_dark_mode(get_theme_info().get("mode", ""))
+        if kind == "err":
+            color = "#e06c75" if is_dark else "#991b1b"
+        elif kind == "warn":
+            color = "#e5c07b" if is_dark else "#92400e"
+        else:
+            color = "#56b6c2" if is_dark else "#0c4a6e"
+        self.status_lbl.set_markup(f"<span foreground='{color}'><b>{GLib.markup_escape_text(msg)}</b></span>")
 
     def on_save_presets(self, _widget):
         cfg = load_config()
@@ -154,14 +176,30 @@ class ThemeTab(Gtk.Box):
         cfg["light_icons"] = self.cmb_light_icons.get_active_id() or ""
         cfg["dark_icons"] = self.cmb_dark_icons.get_active_id() or ""
         save_config(cfg)
-        self.status_lbl.set_text("Theme presets saved to ~/.config/pavilion/config.json")
+        self._set_status("Theme presets saved to ~/.config/pavilion/config.json", "info")
+
+    def _is_dark_mode(self, mode_str: str) -> bool:
+        if "dark" in mode_str.lower():
+            return True
+        if "light" in mode_str.lower():
+            return False
+        settings = Gtk.Settings.get_default()
+        if settings:
+            theme_name = (settings.get_property("gtk-theme-name") or "").lower()
+            return "dark" in theme_name or "noir" in theme_name or "night" in theme_name
+        return False
 
     def refresh_labels(self):
         info = get_theme_info()
-        self.lbl_mode.set_text(info["mode"])
-        self.lbl_gtk.set_text(info["gtk"])
-        self.lbl_wm.set_text(info["wm"])
-        self.lbl_icons.set_text(info["icons"])
+        is_dark = self._is_dark_mode(info["mode"])
+
+        val_color = "#56b6c2" if is_dark else "#0c4a6e"
+        mode_color = gtk_color = wm_color = icon_color = val_color
+
+        self.lbl_mode.set_markup(f"<span foreground='{mode_color}'><b>{GLib.markup_escape_text(info['mode'])}</b></span>")
+        self.lbl_gtk.set_markup(f"<span foreground='{gtk_color}'><b>{GLib.markup_escape_text(info['gtk'])}</b></span>")
+        self.lbl_wm.set_markup(f"<span foreground='{wm_color}'><b>{GLib.markup_escape_text(info['wm'])}</b></span>")
+        self.lbl_icons.set_markup(f"<span foreground='{icon_color}'><b>{GLib.markup_escape_text(info['icons'])}</b></span>")
 
     def update_panel_btn(self):
         if panel_toggle_exists():
@@ -173,7 +211,7 @@ class ThemeTab(Gtk.Box):
         self.panel_btn.set_sensitive(True)
 
     def on_toggle_theme(self, _widget):
-        self.status_lbl.set_text("Switching theme and syncing power manager icon...")
+        self._set_status("Switching theme and syncing power manager icon...", "warn")
 
         def worker():
             new_mode = toggle_xfce_theme(notify=False)
@@ -183,12 +221,12 @@ class ThemeTab(Gtk.Box):
 
     def _after_toggle(self, new_mode: str):
         self.refresh_labels()
-        self.status_lbl.set_text(f"Switched to {new_mode}.")
+        self._set_status(f"Switched to {new_mode}.", "info")
 
     def on_panel_btn_clicked(self, _widget):
         removing = panel_toggle_exists()
         self.panel_btn.set_sensitive(False)
-        self.status_lbl.set_text("Removing panel launcher..." if removing else "Adding panel launcher...")
+        self._set_status("Removing panel launcher..." if removing else "Adding panel launcher...", "warn")
 
         def worker():
             try:
@@ -201,5 +239,5 @@ class ThemeTab(Gtk.Box):
         threading.Thread(target=worker, daemon=True).start()
 
     def _after_panel(self, msg: str):
-        self.status_lbl.set_text(msg)
+        self._set_status(msg, "err" if msg.startswith("Failed") else "info")
         self.update_panel_btn()

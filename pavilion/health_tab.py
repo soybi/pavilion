@@ -387,17 +387,21 @@ class HealthTab(Gtk.Box):
     def _palette(self) -> dict:
         if self._is_dark_theme():
             return {
-                "blue": "#61afef",
+                "accent": "#56b6c2",
+                "blue": "#56b6c2",
                 "cyan": "#56b6c2",
-                "green": "#98c379",
+                "deep_blue": "#56b6c2",
+                "green": "#56b6c2",
                 "amber": "#e5c07b",
                 "red": "#e06c75",
                 "key": "#abb2bf",
             }
         return {
-            "blue": "#1e40af",
-            "cyan": "#155e75",
-            "green": "#14532d",
+            "accent": "#0c4a6e",
+            "blue": "#0c4a6e",
+            "cyan": "#0c4a6e",
+            "deep_blue": "#0c4a6e",
+            "green": "#0c4a6e",
             "amber": "#92400e",
             "red": "#991b1b",
             "key": "#1f2937",
@@ -410,6 +414,7 @@ class HealthTab(Gtk.Box):
         self._tag_warn = self.textbuffer.create_tag("warn", weight=Pango.Weight.BOLD)
         self._tag_err = self.textbuffer.create_tag("err", weight=Pango.Weight.BOLD)
         self._tag_val = self.textbuffer.create_tag("val", weight=Pango.Weight.BOLD)
+        self._tag_sysval = self.textbuffer.create_tag("sysval", weight=Pango.Weight.BOLD)
 
     def _sync_report_tag_colors(self):
         pal = self._palette()
@@ -419,6 +424,7 @@ class HealthTab(Gtk.Box):
         self._tag_warn.set_property("foreground", pal["amber"])
         self._tag_err.set_property("foreground", pal["red"])
         self._tag_val.set_property("foreground", pal["cyan"])
+        self._tag_sysval.set_property("foreground", pal["deep_blue"])
 
     def _render_colored_report(self, report: str):
         self._sync_report_tag_colors()
@@ -437,6 +443,9 @@ class HealthTab(Gtk.Box):
         for tag_name, pat in patterns:
             for m in re.finditer(pat, report, flags=re.MULTILINE):
                 buf.apply_tag_by_name(tag_name, buf.get_iter_at_offset(m.start()), buf.get_iter_at_offset(m.end()))
+
+        for m in re.finditer(r"^(?:OS|Kernel|Uptime|Load Average):\s+(.+)$", report, flags=re.MULTILINE):
+            buf.apply_tag_by_name("sysval", buf.get_iter_at_offset(m.start(1)), buf.get_iter_at_offset(m.end(1)))
 
         for m in re.finditer(r"\+(\d+(?:\.\d+)?)°C", report):
             val = float(m.group(1))
