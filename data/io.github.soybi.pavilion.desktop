@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pavilion
+Comment=System health diagnostics and XFCE Light/Dark theme switcher
+Exec=pavilion
+Icon=io.github.soybi.pavilion
+Terminal=false
+Categories=System;Settings;Utility;
+StartupWMClass=pavilion

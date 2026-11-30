@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pavilion"
+version = "1.0.0"
+description = "Cross-distro GTK3 System Health and XFCE Theme Control Center"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["PyGObject"]
+
+[project.scripts]
+pavilion = "pavilion.app:main"
+
+[tool.setuptools]
+packages = ["pavilion"]

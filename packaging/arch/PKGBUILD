@@ -1,0 +1,19 @@
+pkgname=pavilion
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Cross-distro GTK3 System Health and XFCE Theme Control Center"
+arch=("any")
+url="https://github.com/soybi/pavilion"
+license=("MIT")
+depends=("python" "python-gobject" "gtk3")
+makedepends=("python-setuptools" "python-pip")
+optdepends=(
+    "lm_sensors: CPU and hardware temperature readings"
+    "smartmontools: Drive S.M.A.R.T. health status"
+    "xfce4-panel: XFCE panel toggle launcher integration"
+)
+
+package() {
+    cd "$startdir/../.."
+    make install DESTDIR="$pkgdir" PREFIX=/usr
+}
