@@ -192,11 +192,14 @@ def get_theme_info() -> dict:
 
 def toggle_xfce_theme(notify: bool = False) -> str:
     info = get_theme_info()
+    if not _acquire_toggle_debounce():
+        return info["mode"]
     cur_gtk, cur_wm, cur_icons = info["gtk"], info["wm"], info["icons"]
     cfg = load_config()
 
     if info["is_dark"]:
         new_mode = "Light Mode"
+        is_target_dark = False
         color_scheme = "prefer-light"
         target_gtk = cfg.get("light_gtk") or re.sub(r"-dark", "-light", re.sub(r"-Dark", "-Light", cur_gtk))
         if not theme_exists(target_gtk):
@@ -214,6 +217,7 @@ def toggle_xfce_theme(notify: bool = False) -> str:
             target_icons = stripped_ic if icon_exists(stripped_ic) else "Papirus-Light"
     else:
         new_mode = "Dark Mode"
+        is_target_dark = True
         color_scheme = "prefer-dark"
         if cfg.get("dark_gtk"):
             target_gtk = cfg["dark_gtk"]
@@ -252,6 +256,8 @@ def toggle_xfce_theme(notify: bool = False) -> str:
     elif shutil.which("dconf"):
         subprocess.run(["dconf", "write", "/org/gnome/desktop/interface/color-scheme", f"'{color_scheme}'"], stderr=subprocess.DEVNULL, check=False)
         subprocess.run(["dconf", "write", "/org/gnome/desktop/interface/gtk-theme", f"'{target_gtk}'"], stderr=subprocess.DEVNULL, check=False)
+
+    _sync_extra_targets(is_dark=is_target_dark, sync_panel_dark=bool(cfg.get("sync_panel_dark", True)))
 
     if subprocess.run(["pgrep", "-f", "[x]fce4-power-manager"], stdout=subprocess.DEVNULL).returncode == 0:
         subprocess.run(["xfce4-power-manager", "--quit"], stderr=subprocess.DEVNULL, check=False)
@@ -369,13 +375,7 @@ def remove_panel_toggle_button() -> str:
     if not target_ids and not target_files:
         return "No panel toggle button found."
 
-    panels_out = subprocess.check_output(
-        ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"],
-        stderr=subprocess.DEVNULL, text=True
-    )
-    panel_ids = sorted(int(line) for line in panels_out.splitlines() if line.strip().isdigit())
-
-    for pid in panel_ids:
+    for pid in get_xfce_panels():
         prop = f"/panels/panel-{pid}/plugin-ids"
         try:
             cur_out = subprocess.check_output(
@@ -599,7 +599,7 @@ def _parse_smart_details(smart_out: str) -> str:
         details.append(f"Power-On: {hours}")
     if tbw:
         details.append(f"TBW: {tbw}")
-    return f" ({chr(32).join(["|", ""])})" if False else (f" ({' | '.join(details)})" if details else "")
+    return f" ({' | '.join(details)})" if details else ""
 
 
 def _get_smart_status() -> list:
