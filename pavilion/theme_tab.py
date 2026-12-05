@@ -9,11 +9,47 @@ from pavilion.backend import (
     panel_toggle_exists,
     add_panel_toggle_button,
     remove_panel_toggle_button,
+    get_xfce_panels,
+    check_gtk4_readiness,
     list_installed_themes,
     list_installed_icons,
     load_config,
     save_config,
 )
+
+
+def resolve_theme_palette(widget: Gtk.Widget, is_dark: bool) -> dict:
+    ctx = widget.get_style_context()
+
+    def _lookup(names: tuple[str, ...], fallback: str, min_lum: float = 0.0, max_lum: float = 1.0) -> str:
+        for name in names:
+            found, rgba = ctx.lookup_color(name)
+            if found and rgba.alpha > 0.2:
+                lum = 0.299 * rgba.red + 0.587 * rgba.green + 0.114 * rgba.blue
+                if min_lum <= lum <= max_lum:
+                    return f"#{int(round(rgba.red * 255)):02x}{int(round(rgba.green * 255)):02x}{int(round(rgba.blue * 255)):02x}"
+        return fallback
+
+    lo, hi = (0.32, 0.92) if is_dark else (0.05, 0.52)
+    accent = _lookup(
+        ("accent_color", "accent_bg_color", "theme_selected_bg_color", "link_color"),
+        "#56b6c2" if is_dark else "#0c4a6e",
+        min_lum=lo,
+        max_lum=hi,
+    )
+    ok = _lookup(("success_color",), accent, min_lum=lo, max_lum=hi)
+    warn = _lookup(("warning_color",), "#e5c07b" if is_dark else "#92400e", min_lum=lo, max_lum=hi)
+    err = _lookup(("error_color",), "#e06c75" if is_dark else "#991b1b", min_lum=lo, max_lum=hi)
+    return {
+        "accent": accent,
+        "blue": accent,
+        "cyan": accent,
+        "deep_blue": accent,
+        "green": ok,
+        "amber": warn,
+        "red": err,
+        "key": "#abb2bf" if is_dark else "#1f2937",
+    }
 
 
 def _build_combo(items: list[str], current_val: str) -> Gtk.ComboBoxText:
@@ -115,7 +151,11 @@ class ThemeTab(Gtk.Box):
         save_btn = Gtk.Button(label="Save Presets")
         save_btn.set_image(Gtk.Image.new_from_icon_name("document-save-symbolic", Gtk.IconSize.BUTTON))
         save_btn.connect("clicked", self.on_save_presets)
-        save_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.chk_sync_panel_dark = Gtk.CheckButton(label="Sync XFCE panel dark mode (/panels/dark-mode)")
+        self.chk_sync_panel_dark.set_active(bool(cfg.get("sync_panel_dark", True)))
+        self.chk_sync_panel_dark.connect("toggled", self.on_sync_panel_dark_toggled)
+        save_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        save_row.pack_start(self.chk_sync_panel_dark, False, False, 0)
         save_row.pack_end(save_btn, False, False, 0)
         preset_box.pack_start(save_row, False, False, 2)
 
@@ -129,6 +169,12 @@ class ThemeTab(Gtk.Box):
         toggle_btn.connect("clicked", self.on_toggle_theme)
         btn_row.pack_start(toggle_btn, False, False, 0)
 
+        self.panel_combo = Gtk.ComboBoxText()
+        for pid in get_xfce_panels():
+            self.panel_combo.append(str(pid), f"Panel {pid}")
+        self.panel_combo.set_active(0)
+        btn_row.pack_start(self.panel_combo, False, False, 0)
+
         self.panel_btn = Gtk.Button(label="Add Panel Toggle Button")
         self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
         self.panel_btn.connect("clicked", self.on_panel_btn_clicked)
@@ -139,16 +185,24 @@ class ThemeTab(Gtk.Box):
         self._last_status = ("", "info")
         self.status_lbl = Gtk.Label(xalign=0)
         inner.pack_start(self.status_lbl, False, False, 0)
+
+        self._gtk4_warnings = check_gtk4_readiness()
+        self.warn_lbl = Gtk.Label(xalign=0)
+        self.warn_lbl.set_line_wrap(True)
+        if self._gtk4_warnings:
+            inner.pack_start(self.warn_lbl, False, False, 0)
         self.connect("style-updated", self._on_theme_style_updated)
 
         scrolled.add(inner)
         self.pack_start(scrolled, True, True, 0)
 
         self.refresh_labels()
+        self._refresh_gtk4_warning()
         self.update_panel_btn()
 
     def _on_theme_style_updated(self, *_args):
         self.refresh_labels()
+        self._refresh_gtk4_warning()
         msg, kind = getattr(self, "_last_status", ("", "info"))
         if msg:
             self._set_status(msg, kind)
@@ -159,13 +213,22 @@ class ThemeTab(Gtk.Box):
             self.status_lbl.set_text("")
             return
         is_dark = self._is_dark_mode(get_theme_info().get("mode", ""))
-        if kind == "err":
-            color = "#e06c75" if is_dark else "#991b1b"
-        elif kind == "warn":
-            color = "#e5c07b" if is_dark else "#92400e"
-        else:
-            color = "#56b6c2" if is_dark else "#0c4a6e"
+        pal = resolve_theme_palette(self, is_dark)
+        color = pal["red"] if kind == "err" else (pal["amber"] if kind == "warn" else pal["accent"])
         self.status_lbl.set_markup(f"<span foreground='{color}'><b>{GLib.markup_escape_text(msg)}</b></span>")
+
+    def _refresh_gtk4_warning(self):
+        if not getattr(self, "_gtk4_warnings", None):
+            return
+        is_dark = self._is_dark_mode(get_theme_info().get("mode", ""))
+        color = resolve_theme_palette(self, is_dark)["amber"]
+        lines = "\n".join(f"⚠ {GLib.markup_escape_text(w)}" for w in self._gtk4_warnings)
+        self.warn_lbl.set_markup(f"<span foreground='{color}'>{lines}</span>")
+
+    def on_sync_panel_dark_toggled(self, widget: Gtk.CheckButton):
+        cfg = load_config()
+        cfg["sync_panel_dark"] = widget.get_active()
+        save_config(cfg)
 
     def on_save_presets(self, _widget):
         cfg = load_config()
@@ -175,6 +238,7 @@ class ThemeTab(Gtk.Box):
         cfg["dark_wm"] = self.cmb_dark_wm.get_active_id() or ""
         cfg["light_icons"] = self.cmb_light_icons.get_active_id() or ""
         cfg["dark_icons"] = self.cmb_dark_icons.get_active_id() or ""
+        cfg["sync_panel_dark"] = self.chk_sync_panel_dark.get_active()
         save_config(cfg)
         self._set_status("Theme presets saved to ~/.config/pavilion/config.json", "info")
 
@@ -193,7 +257,7 @@ class ThemeTab(Gtk.Box):
         info = get_theme_info()
         is_dark = self._is_dark_mode(info["mode"])
 
-        val_color = "#56b6c2" if is_dark else "#0c4a6e"
+        val_color = resolve_theme_palette(self, is_dark)["accent"]
         mode_color = gtk_color = wm_color = icon_color = val_color
 
         self.lbl_mode.set_markup(f"<span foreground='{mode_color}'><b>{GLib.markup_escape_text(info['mode'])}</b></span>")
@@ -205,9 +269,11 @@ class ThemeTab(Gtk.Box):
         if panel_toggle_exists():
             self.panel_btn.set_label("Remove Panel Toggle Button")
             self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON))
+            self.panel_combo.set_sensitive(False)
         else:
             self.panel_btn.set_label("Add Panel Toggle Button")
             self.panel_btn.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
+            self.panel_combo.set_sensitive(len(get_xfce_panels()) > 1)
         self.panel_btn.set_sensitive(True)
 
     def on_toggle_theme(self, _widget):
@@ -225,12 +291,15 @@ class ThemeTab(Gtk.Box):
 
     def on_panel_btn_clicked(self, _widget):
         removing = panel_toggle_exists()
+        sel = self.panel_combo.get_active_id()
+        target_panel = int(sel) if sel and sel.isdigit() else None
         self.panel_btn.set_sensitive(False)
+        self.panel_combo.set_sensitive(False)
         self._set_status("Removing panel launcher..." if removing else "Adding panel launcher...", "warn")
 
         def worker():
             try:
-                msg = remove_panel_toggle_button() if removing else add_panel_toggle_button()
+                msg = remove_panel_toggle_button() if removing else add_panel_toggle_button(target_panel)
             except Exception as exc:
                 action = "remove" if removing else "add"
                 msg = f"Failed to {action} panel button: {exc}"

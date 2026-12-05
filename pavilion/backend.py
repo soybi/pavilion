@@ -1,4 +1,5 @@
 from pathlib import Path
+import configparser
 import json
 import os
 import re
@@ -7,6 +8,21 @@ import subprocess
 import time
 
 ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+LOCK_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "pavilion-theme-toggle.lock"
+DEBOUNCE_SECONDS = 1.5
+
+
+def _acquire_toggle_debounce() -> bool:
+    now = time.monotonic()
+    try:
+        if LOCK_FILE.exists():
+            last = float(LOCK_FILE.read_text(encoding="utf-8").strip() or 0)
+            if (now - last) < DEBOUNCE_SECONDS:
+                return False
+        LOCK_FILE.write_text(str(now), encoding="utf-8")
+        return True
+    except (OSError, ValueError):
+        return True
 
 
 def xfconf_get(channel: str, prop: str) -> str:
@@ -65,6 +81,52 @@ def save_config(cfg: dict) -> None:
     os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+
+
+
+def get_xfce_panels() -> list[int]:
+    try:
+        out = subprocess.check_output(
+            ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"],
+            stderr=subprocess.DEVNULL, text=True
+        )
+        ids = sorted(int(x) for x in out.splitlines() if x.strip().isdigit())
+        return ids if ids else [1]
+    except Exception:
+        return [1]
+
+
+def check_gtk4_readiness() -> list[str]:
+    warnings = []
+    portals = ["/usr/lib/xdg-desktop-portal-gtk", "/usr/libexec/xdg-desktop-portal-gtk"]
+    if not any(os.path.exists(p) for p in portals) and not shutil.which("xdg-desktop-portal-gtk"):
+        warnings.append("xdg-desktop-portal-gtk not found: GTK4/libadwaita apps may not switch live.")
+    css = os.path.expanduser("~/.config/gtk-4.0/gtk.css")
+    if os.path.exists(css) or os.path.islink(css):
+        warnings.append("Custom ~/.config/gtk-4.0/gtk.css detected: overrides live libadwaita color-scheme.")
+    return warnings
+
+
+def _sync_extra_targets(is_dark: bool, sync_panel_dark: bool) -> None:
+    if sync_panel_dark:
+        subprocess.run(
+            ["xfconf-query", "-c", "xfce4-panel", "-p", "/panels/dark-mode",
+             "-n", "-t", "bool", "-s", "true" if is_dark else "false"],
+            stderr=subprocess.DEVNULL, check=False
+        )
+    for qt_ver in ("qt5ct", "qt6ct"):
+        conf = Path.home() / ".config" / qt_ver / f"{qt_ver}.conf"
+        if conf.is_file():
+            try:
+                cp = configparser.ConfigParser()
+                cp.optionxform = str
+                cp.read(conf, encoding="utf-8")
+                if "Appearance" in cp and "custom_palette" in cp["Appearance"]:
+                    cp["Appearance"]["custom_palette"] = "true" if is_dark else "false"
+                    with conf.open("w", encoding="utf-8") as f:
+                        cp.write(f, space_around_delimiters=False)
+            except Exception:
+                pass
 
 
 def list_installed_themes() -> tuple[list[str], list[str]]:
@@ -204,6 +266,7 @@ def toggle_xfce_theme(notify: bool = False) -> str:
             check=False,
         )
 
+    log_event("INFO", f"Switched theme to {new_mode} (GTK: {target_gtk}, Icons: {target_icons})")
     return new_mode
 
 
@@ -224,13 +287,13 @@ def panel_toggle_exists() -> bool:
     return False
 
 
-def add_panel_toggle_button() -> str:
+def add_panel_toggle_button(panel_id: int | None = None) -> str:
     if panel_toggle_exists():
         return "Panel toggle button already exists."
 
-    panels_out = subprocess.check_output(["xfconf-query", "-c", "xfce4-panel", "-p", "/panels"], stderr=subprocess.DEVNULL, text=True)
-    panel_ids = sorted(int(line) for line in panels_out.splitlines() if line.strip().isdigit())
-    panel_id = panel_ids[0] if panel_ids else 1
+    panel_ids = get_xfce_panels()
+    if panel_id is None or panel_id not in panel_ids:
+        panel_id = panel_ids[0]
 
     plugins_out = subprocess.check_output(["xfconf-query", "-c", "xfce4-panel", "-p", "/plugins", "-l"], stderr=subprocess.DEVNULL, text=True)
     plugin_nums = [int(m.group(1)) for line in plugins_out.splitlines() if (m := re.search(r"plugin-(\d+)", line))]
@@ -258,16 +321,27 @@ def add_panel_toggle_button() -> str:
     subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", f"/plugins/plugin-{next_id}", "-n", "-t", "string", "-s", "launcher"], check=True)
     subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", f"/plugins/plugin-{next_id}/items", "-n", "-a", "-t", "string", "-s", desktop_name], check=True)
 
-    cur_ids_out = subprocess.check_output(["xfconf-query", "-c", "xfce4-panel", "-p", f"/panels/panel-{panel_id}/plugin-ids"], stderr=subprocess.DEVNULL, text=True)
-    cur_ids = [line.strip() for line in cur_ids_out.splitlines() if line.strip().isdigit()]
+    try:
+        cur_ids_out = subprocess.check_output(
+            ["xfconf-query", "-c", "xfce4-panel", "-p", f"/panels/panel-{panel_id}/plugin-ids"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        cur_ids = [line.strip() for line in cur_ids_out.splitlines() if line.strip().isdigit()]
+    except subprocess.CalledProcessError:
+        cur_ids = []
     cur_ids.append(str(next_id))
 
     cmd = ["xfconf-query", "-c", "xfce4-panel", "-p", f"/panels/panel-{panel_id}/plugin-ids"]
+    if len(cur_ids) == 1:
+        cmd.extend(["-n", "-a"])
     for cid in cur_ids:
         cmd.extend(["-t", "int", "-s", cid])
     subprocess.run(cmd, check=True)
     subprocess.run(["xfce4-panel", "-r"], check=False)
-    return f"Added toggle button (plugin-{next_id}) to panel-{panel_id}."
+    msg = f"Added toggle button (plugin-{next_id}) to panel-{panel_id}."
+    log_event("INFO", msg)
+    return msg
 
 
 def remove_panel_toggle_button() -> str:
@@ -333,7 +407,9 @@ def remove_panel_toggle_button() -> str:
 
     subprocess.run(["xfce4-panel", "-r"], check=False)
     removed = ", ".join(f"plugin-{tid}" for tid in target_ids) or "launcher"
-    return f"Removed toggle button ({removed}) from panel."
+    msg = f"Removed toggle button ({removed}) from panel."
+    log_event("INFO", msg)
+    return msg
 
 
 def _ping_ms() -> str:
@@ -471,6 +547,61 @@ def _get_storage_mounts() -> list:
     return mounts
 
 
+def _parse_smart_details(smart_out: str) -> str:
+    temp = wear = hours = tbw = ""
+    for line in smart_out.splitlines():
+        s = line.strip()
+        parts = s.split()
+        if not parts:
+            continue
+        if not temp:
+            if s.startswith("Temperature:") and len(parts) >= 2:
+                temp = f"{parts[1]}°C"
+            elif "Temperature_Celsius" in s and len(parts) >= 10:
+                temp = f"{parts[9]}°C"
+        if not wear:
+            if s.startswith("Percentage Used:") and len(parts) >= 3:
+                try:
+                    wear = f"{100 - int(parts[2].rstrip("%"))}% life left"
+                except ValueError:
+                    pass
+            elif any(k in s for k in ("Wear_Leveling_Count", "Media_Wearout_Indicator")) and len(parts) >= 4:
+                try:
+                    wear = f"{int(parts[3])}% life left"
+                except ValueError:
+                    pass
+            elif "SSD_Life_Left" in s and len(parts) >= 10:
+                try:
+                    wear = f"{int(parts[9])}% life left"
+                except ValueError:
+                    pass
+        if not hours:
+            if s.startswith("Power On Hours:") and len(parts) >= 4:
+                hours = f"{parts[3].replace(",", "")}h"
+            elif "Power_On_Hours" in s and len(parts) >= 10:
+                hours = f"{parts[9]}h"
+        if not tbw:
+            if "Lifetime_Writes_GiB" in s and len(parts) >= 10 and parts[9].isdigit():
+                tbw = f"{(int(parts[9]) * 1073741824) / 1000000000000:.2f} TB"
+            elif "Total_LBAs_Written" in s and len(parts) >= 10 and parts[9].isdigit():
+                tbw = f"{(int(parts[9]) * 512) / 1000000000000:.2f} TB"
+            elif s.startswith("Data Units Written:") and len(parts) >= 4:
+                raw_u = parts[3].replace(",", "")
+                if raw_u.isdigit():
+                    tbw = f"{(int(raw_u) * 512000) / 1000000000000:.2f} TB"
+
+    details = []
+    if temp:
+        details.append(f"Temp: {temp}")
+    if wear:
+        details.append(f"Health: {wear}")
+    if hours:
+        details.append(f"Power-On: {hours}")
+    if tbw:
+        details.append(f"TBW: {tbw}")
+    return f" ({chr(32).join(["|", ""])})" if False else (f" ({' | '.join(details)})" if details else "")
+
+
 def _get_smart_status() -> list:
     devs = sorted({
         m.group(1)
@@ -502,18 +633,19 @@ def _get_smart_status() -> list:
 
         if shutil.which("smartctl"):
             res = subprocess.run(
-                ["sudo", "-n", "smartctl", "-H", f"/dev/{dev}"],
+                ["sudo", "-n", "smartctl", "-H", "-A", f"/dev/{dev}"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,
                 check=False,
             )
             out = res.stdout or ""
+            extra = _parse_smart_details(out)
             if "PASSED" in out or "OK" in out:
-                results.append(f"{label}: S.M.A.R.T. PASSED")
+                results.append(f"{label}: S.M.A.R.T. PASSED{extra}")
                 continue
             elif "FAILED" in out:
-                results.append(f"{label}: S.M.A.R.T. FAILED")
+                results.append(f"{label}: S.M.A.R.T. FAILED{extra}")
                 continue
         results.append(f"{label}: Active")
     return results
@@ -648,3 +780,38 @@ def get_health_data(reveal_ip: bool = False) -> dict:
 
 def get_health_report(reveal_ip: bool = False) -> str:
     return get_health_data(reveal_ip=reveal_ip)["raw_report"]
+
+
+LOG_FILE = Path(os.path.expanduser("~/.local/state/pavilion/pavilion.log"))
+
+
+def log_event(level: str, message: str) -> None:
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        entry = f"[{ts}] [{level.upper()}] {message}" + chr(10)
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="ignore").splitlines(True) if LOG_FILE.exists() else []
+        lines.append(entry)
+        LOG_FILE.write_text("".join(lines[-300:]), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def get_logs(errors_only: bool = False) -> str:
+    if not LOG_FILE.is_file():
+        return "No Pavilion activity recorded yet. Toggle a theme or panel button to generate entries."
+    lines = LOG_FILE.read_text(encoding="utf-8", errors="ignore").splitlines()
+    if errors_only:
+        lines = [ln for ln in lines if "[ERROR]" in ln or "[WARN" in ln]
+    out = chr(10).join(lines[-300:]).strip()
+    out = ANSI_ESCAPE.sub("", out)
+    out = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "[hidden-ip]", out)
+    return out or "No matching Pavilion log entries."
+
+
+def clear_logs() -> None:
+    try:
+        if LOG_FILE.exists():
+            LOG_FILE.write_text("", encoding="utf-8")
+    except OSError:
+        pass

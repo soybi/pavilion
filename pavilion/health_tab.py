@@ -4,26 +4,10 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango, Gdk
-from pavilion.backend import get_health_data
+from pavilion.backend import get_health_data, log_event
+from pavilion.theme_tab import resolve_theme_palette
 
-_CSS = b"""
-progressbar trough, progressbar progress {
-    min-height: 10px;
-    border-radius: 5px;
-}
-progressbar.bar-ok progress {
-    background-color: #2ec27e;
-    background-image: none;
-}
-progressbar.bar-warn progress {
-    background-color: #e5a50a;
-    background-image: none;
-}
-progressbar.bar-crit progress {
-    background-color: #e01b24;
-    background-image: none;
-}
-"""
+_BAR_PROVIDER = None
 
 
 def _style_bar(bar: Gtk.ProgressBar, frac: float) -> None:
@@ -38,14 +22,37 @@ def _style_bar(bar: Gtk.ProgressBar, frac: float) -> None:
         ctx.add_class("bar-ok")
 
 
-def _apply_css():
-    provider = Gtk.CssProvider()
-    provider.load_from_data(_CSS)
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(),
-        provider,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-    )
+def _apply_css(pal: dict | None = None):
+    global _BAR_PROVIDER
+    if _BAR_PROVIDER is None:
+        _BAR_PROVIDER = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            _BAR_PROVIDER,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+    ok_c = (pal or {}).get("green", "#2ec27e")
+    warn_c = (pal or {}).get("amber", "#e5a50a")
+    crit_c = (pal or {}).get("red", "#e01b24")
+    css = f"""
+progressbar trough, progressbar progress {{
+    min-height: 10px;
+    border-radius: 5px;
+}}
+progressbar.bar-ok progress {{
+    background-color: {ok_c};
+    background-image: none;
+}}
+progressbar.bar-warn progress {{
+    background-color: {warn_c};
+    background-image: none;
+}}
+progressbar.bar-crit progress {{
+    background-color: {crit_c};
+    background-image: none;
+}}
+""".encode("utf-8")
+    _BAR_PROVIDER.load_from_data(css)
 
 
 def _make_card(title: str) -> tuple[Gtk.Frame, Gtk.Box]:
@@ -96,12 +103,8 @@ class HealthTab(Gtk.Box):
 
         self.refresh_btn = Gtk.Button(label="Refresh")
         self.refresh_btn.set_image(Gtk.Image.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON))
-        self.refresh_btn.connect("clicked", lambda _: self.refresh())
+        self.refresh_btn.connect("clicked", self._on_manual_refresh)
         toolbar.pack_start(self.refresh_btn, False, False, 0)
-
-        self.show_ip_check = Gtk.CheckButton(label="Reveal IPs")
-        self.show_ip_check.connect("toggled", lambda _: self.refresh())
-        toolbar.pack_start(self.show_ip_check, False, False, 0)
 
         auto_lbl = Gtk.Label(label="Auto (5s):")
         toolbar.pack_start(auto_lbl, False, False, 4)
@@ -110,6 +113,10 @@ class HealthTab(Gtk.Box):
         self.auto_switch.set_valign(Gtk.Align.CENTER)
         self.auto_switch.connect("notify::active", self.on_auto_toggled)
         toolbar.pack_start(self.auto_switch, False, False, 0)
+
+        self.show_ip_check = Gtk.CheckButton(label="Reveal IPs")
+        self.show_ip_check.connect("toggled", self._on_reveal_ip_toggled)
+        toolbar.pack_start(self.show_ip_check, False, False, 0)
 
         self.spinner = Gtk.Spinner()
         toolbar.pack_start(self.spinner, False, False, 4)
@@ -234,7 +241,18 @@ class HealthTab(Gtk.Box):
             GLib.source_remove(self._auto_timer_id)
             self._auto_timer_id = None
 
+    def _on_manual_refresh(self, _widget):
+        log_event("INFO", "Refreshed system health diagnostics")
+        self.refresh()
+
+    def _on_reveal_ip_toggled(self, widget: Gtk.CheckButton):
+        state = "Enabled" if widget.get_active() else "Disabled"
+        log_event("INFO", f"{state} Reveal IPs in System Health")
+        self.refresh()
+
     def on_auto_toggled(self, switch: Gtk.Switch, _pspec):
+        state = "Enabled" if switch.get_active() else "Disabled"
+        log_event("INFO", f"{state} auto-refresh (5s) in System Health")
         if switch.get_active():
             if self._auto_timer_id is None:
                 self._auto_timer_id = GLib.timeout_add_seconds(5, self._on_auto_tick)
@@ -278,6 +296,7 @@ class HealthTab(Gtk.Box):
     def _apply_health_data(self, data: dict):
 
         pal = self._palette()
+        _apply_css(pal)
 
         def _pct_color(pct: float) -> str:
             if pct >= 0.90:
@@ -385,27 +404,8 @@ class HealthTab(Gtk.Box):
         return False
 
     def _palette(self) -> dict:
-        if self._is_dark_theme():
-            return {
-                "accent": "#56b6c2",
-                "blue": "#56b6c2",
-                "cyan": "#56b6c2",
-                "deep_blue": "#56b6c2",
-                "green": "#56b6c2",
-                "amber": "#e5c07b",
-                "red": "#e06c75",
-                "key": "#abb2bf",
-            }
-        return {
-            "accent": "#0c4a6e",
-            "blue": "#0c4a6e",
-            "cyan": "#0c4a6e",
-            "deep_blue": "#0c4a6e",
-            "green": "#0c4a6e",
-            "amber": "#92400e",
-            "red": "#991b1b",
-            "key": "#1f2937",
-        }
+        target = self.textview if hasattr(self, "textview") else self
+        return resolve_theme_palette(target, self._is_dark_theme())
 
     def _init_report_tags(self):
         self._tag_header = self.textbuffer.create_tag("header", weight=Pango.Weight.BOLD)
@@ -468,6 +468,10 @@ class HealthTab(Gtk.Box):
         dialog.set_current_name("health-report.txt")
         if dialog.run() == Gtk.ResponseType.OK:
             filepath = dialog.get_filename()
-            with open(filepath, "w", encoding="utf-8") as f:
-                f.write(self._last_report)
+            try:
+                with open(filepath, "w", encoding="utf-8") as f:
+                    f.write(self._last_report)
+                log_event("INFO", f"Exported system health report to {filepath}")
+            except OSError as exc:
+                log_event("ERROR", f"Failed to export health report: {exc}")
         dialog.destroy()

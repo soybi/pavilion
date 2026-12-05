@@ -4,11 +4,12 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
-from pavilion import __version__
+from gi.repository import Gtk, Gdk, GLib, Pango
 from pavilion.backend import toggle_xfce_theme
 from pavilion.health_tab import HealthTab
 from pavilion.theme_tab import ThemeTab
+from pavilion.logs_tab import LogsTab
+from pavilion.about_tab import AboutTab
 
 
 class PavilionWindow(Gtk.Window):
@@ -28,13 +29,6 @@ class PavilionWindow(Gtk.Window):
         header.props.title = "Pavilion"
         header.props.subtitle = "System Health & XFCE Theme"
 
-        about_btn = Gtk.Button.new_from_icon_name(
-            "help-about-symbolic", Gtk.IconSize.BUTTON
-        )
-        about_btn.set_tooltip_text("About Pavilion")
-        about_btn.connect("clicked", self.on_about_clicked)
-        header.pack_end(about_btn)
-
         self.set_titlebar(header)
 
         notebook = Gtk.Notebook()
@@ -42,6 +36,10 @@ class PavilionWindow(Gtk.Window):
 
         notebook.append_page(HealthTab(self), Gtk.Label(label="System Health"))
         notebook.append_page(ThemeTab(), Gtk.Label(label="XFCE Theme"))
+        self.logs_tab = LogsTab()
+        notebook.append_page(self.logs_tab, Gtk.Label(label="Logs"))
+        notebook.append_page(AboutTab(), Gtk.Label(label="About"))
+        notebook.connect("switch-page", self._on_notebook_switch)
 
     def _apply_accent_css(self):
         css = b"""
@@ -131,29 +129,9 @@ class PavilionWindow(Gtk.Window):
             )
         self._title_font_provider.load_from_data(css)
 
-    def on_about_clicked(self, _widget):
-        about = Gtk.AboutDialog(transient_for=self, modal=True)
-        about.set_program_name("Pavilion")
-        about.set_version(__version__)
-        about.set_comments(
-            "A lightweight GTK3 system health monitor and one-click XFCE theme switcher."
-        )
-        about.set_website("https://github.com/soybi/pavilion")
-        about.set_website_label("GitHub Repository")
-        about.set_authors(["Soybi"])
-        about.set_license_type(Gtk.License.MIT_X11)
-
-        icon_theme = Gtk.IconTheme.get_default()
-        if icon_theme.has_icon("io.github.soybi.pavilion"):
-            about.set_logo_icon_name("io.github.soybi.pavilion")
-        else:
-            svg_path = Path(__file__).resolve().parent.parent / "data" / "io.github.soybi.pavilion.svg"
-            if svg_path.exists():
-                about.set_logo(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(svg_path), 64, 64, True))
-
-        about.run()
-        about.destroy()
-
+    def _on_notebook_switch(self, _notebook, page, _page_num):
+        if page is self.logs_tab:
+            self.logs_tab.refresh_logs()
 
 def main() -> int:
     if "--toggle-theme" in sys.argv:
@@ -169,3 +147,4 @@ def main() -> int:
     win.show_all()
     Gtk.main()
     return 0
+
