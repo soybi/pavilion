@@ -13,15 +13,19 @@
 
 ## Features
 
-### System Health Monitor (`Health` Tab)
-- **Live Diagnostics & Privacy:** Features live RAM/Swap/mount progress bars, CPU thermals, S.M.A.R.T. drive checks, failed systemd units, and default local IP/share masking.
-- **Background Polling:** Includes a non-blocking 5-second auto-refresh toggle.
+### System Health Monitor (`System Health` Tab)
+- **Live Diagnostics & Privacy:** Features live RAM, Swap, and mount progress bars, CPU thermals, S.M.A.R.T. drive checks (including temperature, wear level, power-on hours, and SSD TBW), failed systemd units, and default local IP/share masking.
+- **Theme-Adaptive UI & Polling:** Automatically matches progress bar and readout accent colors to your active GTK theme, with a non-blocking 5-second auto-refresh toggle and raw report export.
 
 ### XFCE Theme & Panel Manager (`XFCE Theme` Tab)
-- **One-Click Theme Sync:** Synchronizes GTK themes, window manager borders, color schemes, and power manager icons.
-- **Panel Launcher:** Easily adds or removes a theme toggle button on `xfce4-panel`.
+- **One-Click Theme Sync:** Synchronizes GTK themes, window manager borders, icon themes, GNOME/Flatpak color schemes, Qt5ct/Qt6ct palettes, XFCE panel dark mode (`/panels/dark-mode`), and power manager tray icons.
+- **Custom Presets & Multi-Panel Launcher:** Supports custom Light/Dark theme presets, GTK4/`libadwaita` readiness checks, rapid-click debouncing, and adding or removing the theme toggle button on any `xfce4-panel`.
 
----
+### Activity & Event History (`Logs` Tab)
+- **Internal Audit Log:** Tracks theme switches, panel launcher changes, and System Health interactions with severity filtering (`All Activity` vs. `Warnings & Errors`), keyword search, IP masking, and one-click clipboard copy.
+
+### Application Info (`About` Tab)
+- **Version & Metadata:** Displays the installed Pavilion version, MIT license, and direct repository link.
 
 ## Screenshots
 
@@ -96,7 +100,7 @@ pavilion
 - **CPU temperatures do not appear (`No thermal sensors detected`):**
   Install `lm_sensors` and run `sudo sensors-detect --auto` (followed by `sudo modprobe coretemp` on Intel systems or a reboot) so kernel thermal modules are loaded.
 - **Drive S.M.A.R.T. health shows `Active` instead of `PASSED`:**
-  `smartctl -H` requires root privileges. Pavilion checks `sudo -n smartctl -H` without prompting for a password—if you want S.M.A.R.T. health results in the dashboard, allow passwordless `smartctl` for your user in `/etc/sudoers.d/smartctl`.
+  `smartctl -H -A` requires root privileges. Pavilion checks `sudo -n smartctl -H -A` without prompting for a password—if you want S.M.A.R.T. health results in the dashboard, allow passwordless `smartctl` for your user in `/etc/sudoers.d/smartctl`.
 - **Panel toggle button does not appear after clicking Add:**
   Ensure `xfce4-panel` is running in your active XFCE session. Clicking the panel launcher runs `pavilion --toggle-theme` headlessly and sends a desktop notification via `libnotify` (`notify-send`).
-- **XFCE panel stays dark after switching to Light Mode:** Some distributions (such as Xubuntu) enable the panel's independent dark theme by default. Open **Settings → Panel → Appearance** and turn off **Dark mode** (or run `xfconf-query -c xfce4-panel -p /panels/dark-mode -s false`) so the panel follows your active GTK theme.
+- **XFCE panel stays dark after switching to Light Mode:** Some distributions (such as Xubuntu) enable the panel's independent dark theme by default. Enable **Sync XFCE panel dark mode (`/panels/dark-mode`)** in the **XFCE Theme** tab (enabled by default), or turn off **Dark mode** under **Settings → Panel → Appearance**.
