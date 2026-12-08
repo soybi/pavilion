@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 
 ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
@@ -170,24 +171,49 @@ def list_installed_icons() -> list[str]:
     return sorted(icons, key=str.lower)
 
 
+_THEME_INFO_CACHE_TTL = 0.5
+_THEME_INFO_CACHE_LOCK = threading.Lock()
+_THEME_INFO_CACHE_AT = 0.0
+_THEME_INFO_CACHE = None
+
+
+def _invalidate_theme_info_cache() -> None:
+    global _THEME_INFO_CACHE_AT, _THEME_INFO_CACHE
+    with _THEME_INFO_CACHE_LOCK:
+        _THEME_INFO_CACHE_AT = 0.0
+        _THEME_INFO_CACHE = None
+
+
 def get_theme_info() -> dict:
-    gtk_theme = xfconf_get("xsettings", "/Net/ThemeName")
-    wm_theme = xfconf_get("xfwm4", "/general/theme")
-    icon_theme = xfconf_get("xsettings", "/Net/IconThemeName")
-    cfg = load_config()
-    if cfg.get("dark_gtk") and gtk_theme == cfg["dark_gtk"]:
-        is_dark = True
-    elif cfg.get("light_gtk") and gtk_theme == cfg["light_gtk"]:
-        is_dark = False
-    else:
-        is_dark = bool(re.search(r"-[Dd]ark", gtk_theme))
-    return {
-        "mode": "Dark Mode" if is_dark else "Light Mode",
-        "is_dark": is_dark,
-        "gtk": gtk_theme,
-        "wm": wm_theme,
-        "icons": icon_theme,
-    }
+    global _THEME_INFO_CACHE_AT, _THEME_INFO_CACHE
+    with _THEME_INFO_CACHE_LOCK:
+        now = time.monotonic()
+        if (
+            _THEME_INFO_CACHE is not None
+            and now - _THEME_INFO_CACHE_AT < _THEME_INFO_CACHE_TTL
+        ):
+            return dict(_THEME_INFO_CACHE)
+
+        gtk_theme = xfconf_get("xsettings", "/Net/ThemeName")
+        wm_theme = xfconf_get("xfwm4", "/general/theme")
+        icon_theme = xfconf_get("xsettings", "/Net/IconThemeName")
+        cfg = load_config()
+        if cfg.get("dark_gtk") and gtk_theme == cfg["dark_gtk"]:
+            is_dark = True
+        elif cfg.get("light_gtk") and gtk_theme == cfg["light_gtk"]:
+            is_dark = False
+        else:
+            is_dark = bool(re.search(r"-[Dd]ark", gtk_theme))
+        info = {
+            "mode": "Dark Mode" if is_dark else "Light Mode",
+            "is_dark": is_dark,
+            "gtk": gtk_theme,
+            "wm": wm_theme,
+            "icons": icon_theme,
+        }
+        _THEME_INFO_CACHE = info
+        _THEME_INFO_CACHE_AT = time.monotonic()
+        return dict(info)
 
 
 def toggle_xfce_theme(notify: bool = False) -> str:
@@ -249,6 +275,7 @@ def toggle_xfce_theme(notify: bool = False) -> str:
     xfconf_set("xsettings", "/Net/ThemeName", target_gtk)
     xfconf_set("xsettings", "/Net/IconThemeName", target_icons)
     xfconf_set("xfwm4", "/general/theme", target_wm)
+    _invalidate_theme_info_cache()
 
     if shutil.which("gsettings"):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", color_scheme], stderr=subprocess.DEVNULL, check=False)
@@ -491,31 +518,8 @@ def _parse_temps() -> list:
     return readings[:8]
 
 
-def _wake_network_automounts() -> None:
-    fstab = Path("/etc/fstab")
-    if not fstab.exists():
-        return
-    targets = []
-    for raw in fstab.read_text(errors="ignore").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split()
-        if len(parts) >= 3:
-            fstype = parts.pop(2)
-            mountpoint = parts.pop(1)
-            if fstype in ("cifs", "smb3", "nfs", "nfs4"):
-                targets.append(mountpoint)
-    if not targets:
-        return
-    import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
-        futs = [pool.submit(os.listdir, mp) for mp in targets]
-        concurrent.futures.wait(futs, timeout=2.5)
-
 
 def _get_storage_mounts() -> list:
-    _wake_network_automounts()
     cmd = (
         "df -hP "
         "-x tmpfs -x devtmpfs -x squashfs -x efivarfs "

@@ -68,7 +68,6 @@ class LogsTab(Gtk.Box):
         bot_row.pack_end(self.copy_btn, False, False, 0)
 
         self.pack_start(bot_row, False, False, 0)
-        self.refresh_logs()
 
     def refresh_logs(self):
         err_only = (self.sev_combo.get_active_id() == "err")

@@ -208,8 +208,9 @@ class HealthTab(Gtk.Box):
         proc_box.pack_start(proc_cols, False, False, 0)
         main_vbox.pack_start(proc_card, False, False, 0)
 
-        expander = Gtk.Expander(label="Raw Diagnostics Output")
-        expander.set_expanded(False)
+        self.raw_expander = Gtk.Expander(label="Raw Diagnostics Output")
+        self.raw_expander.set_expanded(False)
+        self.raw_expander.connect("notify::expanded", self._on_raw_expander_toggled)
 
         raw_frame = Gtk.Frame()
         raw_frame.set_shadow_type(Gtk.ShadowType.IN)
@@ -226,9 +227,9 @@ class HealthTab(Gtk.Box):
         self._last_data = None
         self.textview.connect("style-updated", self._on_theme_style_updated)
         raw_frame.add(self.textview)
-        expander.add(raw_frame)
+        self.raw_expander.add(raw_frame)
 
-        main_vbox.pack_start(expander, False, False, 4)
+        main_vbox.pack_start(self.raw_expander, False, False, 4)
 
         scrolled.add(main_vbox)
         self.pack_start(scrolled, True, True, 0)
@@ -285,15 +286,22 @@ class HealthTab(Gtk.Box):
 
     def _on_theme_style_updated(self, *_args):
         if getattr(self, "_last_data", None):
-            self._apply_health_data(self._last_data)
+            self._apply_health_data(
+                self._last_data,
+                render_report=self.raw_expander.get_expanded(),
+            )
+
+    def _on_raw_expander_toggled(self, expander, _pspec):
+        if expander.get_expanded() and self._last_report:
+            self._render_colored_report(self._last_report)
 
     def _on_done(self, data: dict):
         self._is_refreshing = False
         self._last_data = data
         self._last_report = data["raw_report"]
-        self._apply_health_data(data)
+        self._apply_health_data(data, render_report=self.raw_expander.get_expanded())
 
-    def _apply_health_data(self, data: dict):
+    def _apply_health_data(self, data: dict, render_report: bool = False):
 
         pal = self._palette()
         _apply_css(pal)
@@ -384,7 +392,8 @@ class HealthTab(Gtk.Box):
         self.lbl_top_cpu.set_markup(chr(10).join(cpu_lines))
         self.lbl_top_mem.set_markup(chr(10).join(mem_lines))
 
-        self._render_colored_report(self._last_report)
+        if render_report and self.raw_expander.get_expanded():
+            self._render_colored_report(self._last_report)
         self.spinner.stop()
         self.refresh_btn.set_sensitive(True)
 

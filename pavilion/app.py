@@ -1,10 +1,16 @@
-import subprocess
 import sys
+
+# Keep the panel's one-shot theme action lightweight: do not import GTK or tabs.
+if "--toggle-theme" in sys.argv:
+    from pavilion.backend import toggle_xfce_theme
+    toggle_xfce_theme(notify=True)
+    raise SystemExit(0)
+
+import subprocess
 import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
-from pavilion.backend import toggle_xfce_theme
 from pavilion.health_tab import HealthTab
 from pavilion.theme_tab import ThemeTab
 from pavilion.logs_tab import LogsTab
@@ -133,10 +139,6 @@ class PavilionWindow(Gtk.Window):
             self.logs_tab.refresh_logs()
 
 def main() -> int:
-    if "--toggle-theme" in sys.argv:
-        toggle_xfce_theme(notify=True)
-        return 0
-
     # Lets the window match StartupWMClass=pavilion in the .desktop file.
     GLib.set_prgname("pavilion")
     GLib.set_application_name("Pavilion")
